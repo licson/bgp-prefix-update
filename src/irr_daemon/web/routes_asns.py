@@ -79,6 +79,14 @@ def register_asn_routes(app, pool, audit_logger):
             await audit_logger.log(current_user["sub"], current_user["username"], "delete_asn", "asn", str(row["asn"]), role=current_user.get("role"))
             return {"deleted": row["asn"]}
 
+    @router.get("/{asn_id}")
+    async def get_asn(asn_id: int, current_user: dict = Depends(get_current_user)):
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow("SELECT * FROM asns WHERE id = $1", asn_id)
+            if not row:
+                raise HTTPException(status_code=404, detail="ASN not found")
+            return dict(row)
+
     @router.get("/{asn_id}/status")
     async def get_asn_status(asn_id: int, current_user: dict = Depends(get_current_user)):
         async with pool.acquire() as conn:
