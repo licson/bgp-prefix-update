@@ -79,11 +79,87 @@ def register_asn_routes(app, pool, audit_logger):
             await audit_logger.log(current_user["sub"], current_user["username"], "delete_asn", "asn", str(row["asn"]), role=current_user.get("role"))
             return {"deleted": row["asn"]}
 
-    @router.get("/{asn_id}/prefixes")
-    async def get_prefixes(asn_id: int, current_user: dict = Depends(get_current_user)):
+    @router.get("/{asn_id}/status")
+    async def get_asn_status(asn_id: int, current_user: dict = Depends(get_current_user)):
         async with pool.acquire() as conn:
-            rows = await conn.fetch("SELECT * FROM prefixes WHERE asn_id = $1 ORDER BY prefix", asn_id)
-            return [dict(r) for r in rows]
+            last_run = await conn.fetchrow(
+                "SELECT id, completed_at FROM sync_runs WHERE sync_type = 'fetch' AND status IN ('success', 'partial') ORDER BY started_at DESC LIMIT 1"
+            )
+
+            rpki_counts = await conn.fetch(
+                "SELECT rpki_status, COUNT(*) as cnt FROM prefixes WHERE asn_id = $1 GROUP BY rpki_status",
+                asn_id,
+            )
+
+            invalid_count = 0
+            if last_run:
+                invalid_row = await conn.fetchrow(
+                    "SELECT COUNT(*) as cnt FROM prefix_history WHERE asn_id = $1 AND action = 'dropped' AND rpki_status = 'Invalid' AND sync_run_id = $2",
+                    asn_id, last_run["id"],
+                )
+                invalid_count = invalid_row["cnt"] if invalid_row else 0
+
+            prefix_rows = await conn.fetch(
+                "SELECT irr_sources FROM prefixes WHERE asn_id = $1",
+                asn_id,
+            )
+
+            irr_source_counts = {
+                "RADB": 0, "APNIC": 0, "RIPE": 0, "ARIN": 0,
+                "LACNIC": 0, "AfriNIC": 0, "LEVEL3": 0, "NTTCOM": 0, "ALTDB": 0,
+            }
+            for row in prefix_rows:
+                if row["irr_sources"]:
+                    for source in row["irr_sources"].split(","):
+                        source = source.strip()
+                        if source in irr_source_counts:
+                            irr_source_counts[source] += 1
+
+            total_prefixes = len(prefix_rows)
+            rpki = {"valid": 0, "invalid": invalid_count, "not_found": 0, "rpki_only": 0}
+            for row in rpki_counts:
+                status = row["rpki_status"]
+                cnt = row["cnt"]
+                if status == "Valid":
+                    rpki["valid"] = cnt
+                elif status == "NotFound":
+                    rpki["not_found"] = cnt
+
+            rpki_only_row = await conn.fetchrow(
+                "SELECT COUNT(*) as cnt FROM prefixes WHERE asn_id = $1 AND is_rpki_only = true",
+                asn_id,
+            )
+            rpki["rpki_only"] = rpki_only_row["cnt"] if rpki_only_row else 0
+
+            return {
+                "last_updated": last_run["completed_at"].isoformat() if last_run and last_run["completed_at"] else None,
+                "total_prefixes": total_prefixes,
+                "rpki": rpki,
+                "irr_sources": irr_source_counts,
+            }
+
+    @router.get("/{asn_id}/prefixes")
+    async def get_prefixes(asn_id: int, limit: int = 50, offset: int = 0, current_user: dict = Depends(get_current_user)):
+        if limit < 1:
+            limit = 1
+        if limit > 500:
+            limit = 500
+        if offset < 0:
+            offset = 0
+        async with pool.acquire() as conn:
+            total_row = await conn.fetchrow(
+                "SELECT COUNT(*) as cnt FROM prefixes WHERE asn_id = $1", asn_id
+            )
+            rows = await conn.fetch(
+                "SELECT * FROM prefixes WHERE asn_id = $1 ORDER BY prefix LIMIT $2 OFFSET $3",
+                asn_id, limit, offset,
+            )
+            return {
+                "items": [dict(r) for r in rows],
+                "total": total_row["cnt"] if total_row else 0,
+                "limit": limit,
+                "offset": offset,
+            }
 
     @router.get("/{asn_id}/diff")
     async def get_diff(asn_id: int, current_user: dict = Depends(get_current_user)):
@@ -103,11 +179,25 @@ def register_asn_routes(app, pool, audit_logger):
 
     @router.get("/{asn_id}/history")
     async def get_history(asn_id: int, limit: int = 100, offset: int = 0, current_user: dict = Depends(get_current_user)):
+        if limit < 1:
+            limit = 1
+        if limit > 1000:
+            limit = 1000
+        if offset < 0:
+            offset = 0
         async with pool.acquire() as conn:
+            total_row = await conn.fetchrow(
+                "SELECT COUNT(*) as cnt FROM prefix_history WHERE asn_id = $1", asn_id
+            )
             rows = await conn.fetch(
                 "SELECT * FROM prefix_history WHERE asn_id = $1 ORDER BY changed_at DESC LIMIT $2 OFFSET $3",
                 asn_id, limit, offset,
             )
-            return [dict(r) for r in rows]
+            return {
+                "items": [dict(r) for r in rows],
+                "total": total_row["cnt"] if total_row else 0,
+                "limit": limit,
+                "offset": offset,
+            }
 
     app.include_router(router)
