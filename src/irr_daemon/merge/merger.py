@@ -80,7 +80,13 @@ class PrefixMerger:
         return prefix in self.exclusions
 
     def _exceeds_max_length(self, prefix: str, ip_version: int) -> bool:
-        plen = int(prefix.split("/")[1])
+        parts = prefix.split("/")
+        if len(parts) != 2:
+            return False
+        try:
+            plen = int(parts[1])
+        except ValueError:
+            return False
         if ip_version == 4:
             return plen > self.max_prefix_length_v4
         return plen > self.max_prefix_length_v6

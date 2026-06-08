@@ -118,7 +118,11 @@ class IRRdClient:
         code = header[0]
 
         if code == "A":
-            byte_count = int(header[1:])
+            try:
+                byte_count = int(header[1:])
+            except ValueError:
+                log.warning("IRRd %s: malformed A header: %s", self.name, header)
+                return None
             data = b""
             while len(data) < byte_count:
                 chunk = await asyncio.wait_for(

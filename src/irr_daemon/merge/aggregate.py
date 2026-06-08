@@ -86,7 +86,7 @@ def _aggregate_prefixes_sync(valid_prefixes: List[MergedPrefix]) -> List[Aggrega
             except (ValueError, ipaddress.AddressValueError):
                 nets = [p.prefix for p in prefixes]
 
-            if isinstance(nets[0], (ipaddress.IPv4Network, ipaddress.IPv6Network)):
+            if nets and isinstance(nets[0], (ipaddress.IPv4Network, ipaddress.IPv6Network)):
                 deduped = _remove_overlapping(nets)
                 aggregated = _merge_adjacent(deduped)
                 # Build union of irr_sources for the aggregated group
