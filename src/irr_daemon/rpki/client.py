@@ -41,7 +41,17 @@ class RoutinatorClient:
             data = await self._get(
                 f"/validity?asn={origin_asn}&prefix={prefix}"
             )
-            status = data.get("validated_route", {}).get("validity", "NotFound")
+            validity = data.get("validated_route", {}).get("validity", {})
+            if isinstance(validity, dict):
+                raw_state = validity.get("state", "not_found")
+                if raw_state == "valid":
+                    status = "Valid"
+                elif raw_state == "invalid":
+                    status = "Invalid"
+                else:
+                    status = "NotFound"
+            else:
+                status = str(validity) if validity else "NotFound"
             return RPKIValidation(prefix=prefix, origin_asn=origin_asn, status=status)
         except httpx.HTTPError as e:
             log.warning("Routinator prefix validation failed: %s", e)

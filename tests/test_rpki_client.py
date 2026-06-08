@@ -7,7 +7,7 @@ from irr_daemon.rpki.client import RoutinatorClient, RPKIValidation, RoutinatorU
 @pytest.mark.asyncio
 async def test_validate_prefix_valid():
     client = RoutinatorClient("http://localhost:9556")
-    mock_data = {"validated_route": {"validity": "Valid"}}
+    mock_data = {"validated_route": {"validity": {"state": "valid"}}}
     with patch.object(client, "_get", AsyncMock(return_value=mock_data)):
         result = await client.validate_prefix("10.0.0.0/8", 65530)
         assert result.status == "Valid"
@@ -18,7 +18,7 @@ async def test_validate_prefix_valid():
 @pytest.mark.asyncio
 async def test_validate_prefix_invalid():
     client = RoutinatorClient("http://localhost:9556")
-    mock_data = {"validated_route": {"validity": "Invalid"}}
+    mock_data = {"validated_route": {"validity": {"state": "invalid"}}}
     with patch.object(client, "_get", AsyncMock(return_value=mock_data)):
         result = await client.validate_prefix("10.0.0.0/8", 65530)
         assert result.status == "Invalid"
@@ -27,7 +27,7 @@ async def test_validate_prefix_invalid():
 @pytest.mark.asyncio
 async def test_validate_prefix_not_found():
     client = RoutinatorClient("http://localhost:9556")
-    mock_data = {"validated_route": {"validity": "NotFound"}}
+    mock_data = {"validated_route": {"validity": {"state": "not_found"}}}
     with patch.object(client, "_get", AsyncMock(return_value=mock_data)):
         result = await client.validate_prefix("10.0.0.0/8", 65530)
         assert result.status == "NotFound"
@@ -45,7 +45,7 @@ async def test_validate_prefix_raises_on_connection_error():
 async def test_batch_validation_returns_results():
     client = RoutinatorClient("http://localhost:9556")
     prefixes = [("10.0.0.0/8", 65530), ("192.168.0.0/16", 65531)]
-    mock_data = {"validated_route": {"validity": "Valid"}}
+    mock_data = {"validated_route": {"validity": {"state": "valid"}}}
     with patch.object(client, "_get", AsyncMock(return_value=mock_data)):
         results = await client.validate_prefixes_batch(prefixes)
         assert len(results) == 2
