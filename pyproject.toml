@@ -10,6 +10,7 @@ dependencies = [
     "psycopg[binary]>=3.2.0",
     "scrapli>=2024.7.30",
     "scrapli-community>=2024.7.30",
+    "asyncssh>=2.14.0",
     "httpx>=0.27.0",
     "apscheduler>=3.10.0",
     "jinja2>=3.1.0",
