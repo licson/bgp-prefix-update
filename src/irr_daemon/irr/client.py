@@ -68,8 +68,11 @@ class IRRdClient:
             )
             log.debug("Connected to %s (%s:%d)", self.name, self.host, self.port)
             await self._send("!!")
-            greeting = await self._read_response()
-            log.debug("IRRd %s greeting: %s", self.name, greeting)
+            try:
+                greeting = await self._read_response()
+                log.debug("IRRd %s greeting: %s", self.name, greeting)
+            except IRRdTimeoutError:
+                log.debug("IRRd %s: no greeting for !! (multi-query enabled silently)", self.name)
         except asyncio.TimeoutError:
             raise IRRdTimeoutError(f"Connection timeout to {self.name} ({self.host}:{self.port})")
 

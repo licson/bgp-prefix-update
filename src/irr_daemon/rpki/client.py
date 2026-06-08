@@ -39,7 +39,7 @@ class RoutinatorClient:
     async def validate_prefix(self, prefix: str, origin_asn: int) -> RPKIValidation:
         try:
             data = await self._get(
-                f"/api/v1/validity?asn={origin_asn}&prefix={prefix}"
+                f"/validity?asn={origin_asn}&prefix={prefix}"
             )
             status = data.get("validated_route", {}).get("validity", "NotFound")
             return RPKIValidation(prefix=prefix, origin_asn=origin_asn, status=status)
@@ -68,7 +68,7 @@ class RoutinatorClient:
 
     async def get_vrps(self) -> List[RPKIPrefix]:
         try:
-            data = await self._get("/api/v1/export.json")
+            data = await self._get("/json")
             roas = []
             for entry in data.get("roas", []):
                 prefix = entry.get("prefix", "")

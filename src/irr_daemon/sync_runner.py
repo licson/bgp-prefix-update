@@ -146,8 +146,8 @@ class SyncRunner:
                                 break
 
                         await conn.execute(
-                            "INSERT INTO prefixes (asn_id, prefix, origin_asn, ip_version, irr_sources, rpki_status, is_rpki_only, last_seen) "
-                            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "
+                            "INSERT INTO prefixes (asn_id, prefix, origin_asn, ip_version, irr_sources, rpki_status, is_rpki_only, first_seen, last_seen) "
+                            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8) "
                             "ON CONFLICT ON CONSTRAINT unique_prefix DO UPDATE SET "
                             "last_seen = $8, irr_sources = $5, rpki_status = $6, is_rpki_only = $7",
                             asn_row["id"], a.prefix, a.origin_asn, a.ip_version,

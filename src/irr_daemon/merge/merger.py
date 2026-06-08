@@ -110,10 +110,19 @@ class PrefixMerger:
                     is_rpki_only=True,
                 )
 
+            # Collect origin ASNs from IRR data to scope RPKI-only inclusion
+            irr_asns = set(fp.origin_asn for fp in fetched_prefixes)
+
             batch_items = [(fp.prefix, fp.origin_asn) for fp in fetched_prefixes]
             validations = await self.routinator_client.validate_prefixes_batch(batch_items)
             for v in validations:
                 rpki_map[(v.prefix, v.origin_asn)] = v.status
+
+            # Remove RPKI-only prefixes whose origin ASN isn't in the IRR set
+            rpki_only_map = {
+                k: v for k, v in rpki_only_map.items()
+                if k[1] in irr_asns
+            }
         except RoutinatorUnavailable:
             log.warning("Routinator unavailable; proceeding with IRR-only mode")
 

@@ -100,11 +100,15 @@ async def test_merge_adds_rpki_only(merger):
     ])
     merger.routinator_client.validate_prefixes_batch = AsyncMock(return_value=[])
 
-    result = await merger.merge([])
+    # Include an IRR prefix matching the RPKI-only ASN to pass the ASN scoping filter
+    fetched = [FetchedPrefix(prefix="198.51.100.0/24", origin_asn=65531, ip_version=4)]
+    result = await merger.merge(fetched)
     valid = merger.get_valid(result)
-    assert len(valid) == 1
-    assert valid[0].is_rpki_only
-    assert valid[0].rpki_status == "Valid"
+    assert len(valid) == 2  # IRR prefix + RPKI-only prefix
+    rpki_only = [v for v in valid if v.is_rpki_only]
+    assert len(rpki_only) == 1
+    assert rpki_only[0].prefix == "192.0.2.0/24"
+    assert rpki_only[0].rpki_status == "Valid"
 
 
 def test_remove_overlapping():
