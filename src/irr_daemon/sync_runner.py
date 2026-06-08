@@ -120,6 +120,10 @@ class SyncRunner:
                                 asn_row["id"], old["prefix"], old["origin_asn"], old["ip_version"],
                                 old["irr_sources"] or "", sync_run_id, datetime.utcnow(),
                             )
+                            await conn.execute(
+                                "DELETE FROM prefixes WHERE asn_id = $1 AND prefix = $2",
+                                asn_row["id"], old["prefix"],
+                            )
 
                     # Record prefix history for dropped prefixes
                     for dp in dropped:

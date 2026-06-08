@@ -53,6 +53,10 @@ class Prefix(Base):
     first_seen: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     last_seen: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
+    __table_args__ = (
+        sa.UniqueConstraint("prefix", "origin_asn", name="unique_prefix"),
+    )
+
     asn_rel: Mapped["ASN"] = relationship("ASN")
 
 
