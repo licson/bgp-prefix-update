@@ -4,16 +4,17 @@ from irr_daemon.irr.fetcher import IRRFetcher, IRR_DATABASES, FetchedPrefix
 
 
 class TestIrDatabaseConfig:
-    def test_all_9_databases_present(self):
-        assert len(IRR_DATABASES) == 9
+    def test_all_8_databases_present(self):
+        assert len(IRR_DATABASES) == 8
         expected = {"RADB", "APNIC", "RIPE", "ARIN", "LACNIC",
-                     "AfriNIC", "LEVEL3", "NTTCOM", "ALTDB"}
+                     "AfriNIC", "NTTCOM", "ALTDB"}
         assert set(IRR_DATABASES.keys()) == expected
 
     def test_each_db_has_host_and_port(self):
-        for name, (host, port) in IRR_DATABASES.items():
-            assert isinstance(host, str) and host
-            assert isinstance(port, int) and port > 0
+        for name, config in IRR_DATABASES.items():
+            assert isinstance(config.host, str) and config.host
+            assert isinstance(config.port, int) and config.port > 0
+            assert config.protocol in ("irrd", "rpsl_whois")
 
 
 class TestFetchResult:
@@ -51,11 +52,12 @@ class TestDbOverrides:
 @pytest.mark.asyncio
 async def test_fetch_asn_returns_result():
     fetcher = IRRFetcher()
-    with patch.object(fetcher, "_query_single_db", AsyncMock(return_value=("RADB", [], []))):
+    with patch.object(fetcher, "_query_single_db", AsyncMock(return_value=("RADB", [], [], set()))):
         result = await fetcher.fetch_asn(65530)
     assert result.asn == 65530
     assert isinstance(result.prefixes, list)
     assert isinstance(result.errors, list)
+    assert isinstance(result.as_set_member_asns, set)
 
 
 @pytest.mark.asyncio
@@ -81,6 +83,34 @@ async def test_prefix_deduplication_same_prefix_multiple_sources():
 @pytest.mark.asyncio
 async def test_fetch_with_empty_as_set():
     fetcher = IRRFetcher()
-    with patch.object(fetcher, "_query_single_db", AsyncMock(return_value=("RADB", [], []))):
+    with patch.object(fetcher, "_query_single_db", AsyncMock(return_value=("RADB", [], [], set()))):
         result = await fetcher.fetch_asn(65530, as_set="AS-EMPTY")
     assert isinstance(result, object)
+
+
+@pytest.mark.asyncio
+async def test_as_set_member_asns_deduplicates_across_dbs():
+    fetcher = IRRFetcher()
+    db_results = [
+        ("RADB", [], [], {65530, 65531, 65532}),
+        ("ALTDB", [], [], {65531, 65533}),
+        ("ARIN", [], [], {65531, 65533, 65534}),
+    ]
+    with patch.object(fetcher, "_query_single_db", AsyncMock(side_effect=db_results)):
+        result = await fetcher.fetch_asn(65530)
+    assert result.as_set_member_asns == {65530, 65531, 65532, 65533, 65534}
+
+
+@pytest.mark.asyncio
+async def test_rpsl_whois_protocol_for_ripe(monkeypatch):
+    from irr_daemon.irr.rpsl_client import RPSLWhoisClient
+    config = IRR_DATABASES["RIPE"]
+    assert config.protocol == "rpsl_whois"
+    assert config.host == "whois.ripe.net"
+
+
+@pytest.mark.asyncio
+async def test_irrd_protocol_for_radb():
+    config = IRR_DATABASES["RADB"]
+    assert config.protocol == "irrd"
+    assert config.host == "whois.radb.net"
