@@ -109,31 +109,31 @@ export default function ASNDetail() {
       <Paper sx={{ p: 2, mb: 2 }}>
         <Typography variant="h6" gutterBottom>Overview</Typography>
         <Grid container spacing={2}>
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid xs={12} md={6}>
             <Typography variant="body2" color="text.secondary">AS-SET</Typography>
             <Typography variant="body1">{asn?.as_set || '—'}</Typography>
           </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid xs={12} md={6}>
             <Typography variant="body2" color="text.secondary">IRR Sources</Typography>
             <Typography variant="body1">{asn?.irr_sources || 'all'}</Typography>
           </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid xs={12} md={6}>
             <Typography variant="body2" color="text.secondary">Max Prefix Length V4</Typography>
             <Typography variant="body1">/{asn?.max_prefix_length_v4}</Typography>
           </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid xs={12} md={6}>
             <Typography variant="body2" color="text.secondary">Max Prefix Length V6</Typography>
             <Typography variant="body1">/{asn?.max_prefix_length_v6}</Typography>
           </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid xs={12} md={6}>
             <Typography variant="body2" color="text.secondary">Naming Format V4</Typography>
             <Typography variant="body1">{asn?.naming_format_v4}</Typography>
           </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid xs={12} md={6}>
             <Typography variant="body2" color="text.secondary">Naming Format V6</Typography>
             <Typography variant="body1">{asn?.naming_format_v6}</Typography>
           </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
+          <Grid xs={12} md={6}>
             <Typography variant="body2" color="text.secondary">Enabled</Typography>
             <Chip label={asn?.enabled ? 'Yes' : 'No'} color={asn?.enabled ? 'success' : 'default'} size="small" />
           </Grid>
