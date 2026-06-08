@@ -233,7 +233,6 @@ class SyncRunner:
                     if vault_row:
                         try:
                             encrypted = {
-                                "username": vault_row["username"],
                                 "password": vault_row.get("encrypted_password"),
                                 "private_key": vault_row.get("encrypted_private_key"),
                             }
@@ -241,7 +240,7 @@ class SyncRunner:
                             conn_info = RouterConnection(
                                 hostname=router["hostname"],
                                 port=router["port"],
-                                username=decrypted.get("username", ""),
+                                username=vault_row.get("username", ""),
                                 password=decrypted.get("password"),
                                 private_key=decrypted.get("private_key"),
                             )
@@ -349,7 +348,6 @@ class SyncRunner:
             if vault_row:
                 try:
                     encrypted = {
-                        "username": vault_row["username"],
                         "password": vault_row.get("encrypted_password"),
                         "private_key": vault_row.get("encrypted_private_key"),
                     }
@@ -357,7 +355,7 @@ class SyncRunner:
                     conn_info = RouterConnection(
                         hostname=router["hostname"],
                         port=router["port"],
-                        username=decrypted.get("username", ""),
+                        username=vault_row.get("username", ""),
                         password=decrypted.get("password"),
                         private_key=decrypted.get("private_key"),
                     )
