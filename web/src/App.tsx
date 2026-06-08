@@ -3,6 +3,7 @@ import { useAuthStore } from './store/auth'
 import Layout from './components/Layout'
 import Login from './pages/Login'
 import ASNManagement from './pages/ASNManagement'
+import ASNDetail from './pages/ASNDetail'
 import DiffViewer from './pages/DiffViewer'
 import RouterManagement from './pages/RouterManagement'
 import VaultManagement from './pages/VaultManagement'
@@ -26,6 +27,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/asns" replace />} />
           <Route path="/asns" element={<ProtectedRoute><ASNManagement /></ProtectedRoute>} />
+          <Route path="/asns/:asnId" element={<ProtectedRoute><ASNDetail /></ProtectedRoute>} />
           <Route path="/asns/:asnId/diff" element={<ProtectedRoute><DiffViewer /></ProtectedRoute>} />
           <Route path="/routers" element={<ProtectedRoute><RouterManagement /></ProtectedRoute>} />
           <Route path="/vault" element={<ProtectedRoute requiredRole="admin"><VaultManagement /></ProtectedRoute>} />

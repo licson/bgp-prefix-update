@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
@@ -12,6 +13,7 @@ import { useNotificationStore } from '../store/notifications'
 export default function ASNManagement() {
   const queryClient = useQueryClient()
   const enqueue = useNotificationStore((s) => s.enqueue)
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ asn: 0, as_set: '', irr_sources: '', max_prefix_length_v4: 24, max_prefix_length_v6: 48 })
 
@@ -80,7 +82,11 @@ export default function ASNManagement() {
           </TableHead>
           <TableBody>
             {asns.map((a: any) => (
-              <TableRow key={a.id}>
+              <TableRow
+                key={a.id}
+                onClick={() => navigate(`/asns/${a.id}`)}
+                sx={{ cursor: 'pointer', '&:hover': { backgroundColor: 'action.hover' } }}
+              >
                 <TableCell>AS{a.asn}</TableCell>
                 <TableCell>{a.as_set}</TableCell>
                 <TableCell>{a.irr_sources || 'all'}</TableCell>

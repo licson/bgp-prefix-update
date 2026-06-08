@@ -3,7 +3,8 @@ import { useState } from 'react'
 import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
-  Paper, Typography, IconButton, CircularProgress, Alert
+  Paper, Typography, IconButton, CircularProgress, Alert,
+  FormControl, InputLabel, Select, MenuItem,
 } from '@mui/material'
 import { Delete, Add } from '@mui/icons-material'
 import api from '../api/client'
@@ -19,6 +20,13 @@ export default function VaultManagement() {
     queryKey: ['vault'],
     queryFn: () => api.get('/vault').then((r) => r.data),
   })
+
+  const { data: routers = [] } = useQuery({
+    queryKey: ['routers'],
+    queryFn: () => api.get('/routers').then((r) => r.data),
+  })
+
+  const availableRouters = routers.filter((r: any) => !vault.some((v: any) => v.router_id === r.id))
 
   const createMutation = useMutation({
     mutationFn: () => api.post('/vault', form),
@@ -69,7 +77,7 @@ export default function VaultManagement() {
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Router ID</TableCell>
+              <TableCell>Router</TableCell>
               <TableCell>Username</TableCell>
               <TableCell>Actions</TableCell>
             </TableRow>
@@ -77,7 +85,7 @@ export default function VaultManagement() {
           <TableBody>
             {vault.map((v: any) => (
               <TableRow key={v.id}>
-                <TableCell>{v.router_id}</TableCell>
+                <TableCell>{v.router_name || v.router_id}</TableCell>
                 <TableCell>{v.username}</TableCell>
                 <TableCell>
                   <IconButton color="error" onClick={() => deleteMutation.mutate(v.id)} disabled={deleteMutation.isPending}>
@@ -93,8 +101,21 @@ export default function VaultManagement() {
       <Dialog open={open} onClose={() => setOpen(false)}>
         <DialogTitle>Add Vault Credentials</DialogTitle>
         <DialogContent>
-          <TextField fullWidth label="Router ID" type="number" margin="dense"
-            onChange={(e) => setForm({ ...form, router_id: parseInt(e.target.value) || 0 })} />
+          <FormControl fullWidth margin="dense">
+            <InputLabel id="router-select-label">Router</InputLabel>
+            <Select
+              labelId="router-select-label"
+              value={form.router_id || ''}
+              label="Router"
+              onChange={(e) => setForm({ ...form, router_id: parseInt(e.target.value as string) || 0 })}
+            >
+              {availableRouters.map((r: any) => (
+                <MenuItem key={r.id} value={r.id}>
+                  {r.name} ({r.hostname})
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
           <TextField fullWidth label="Username" margin="dense"
             onChange={(e) => setForm({ ...form, username: e.target.value })} />
           <TextField fullWidth label="Password" type="password" margin="dense"
