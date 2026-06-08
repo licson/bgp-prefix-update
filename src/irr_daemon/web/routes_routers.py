@@ -1,0 +1,141 @@
+import asyncio
+import logging
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from typing import Optional
+
+from irr_daemon.web.auth import get_current_user, require_role
+from irr_daemon.web.tasks import TaskManager
+from irr_daemon.sync_runner import SyncRunner
+from irr_daemon.config import settings
+
+log = logging.getLogger(__name__)
+
+
+def _make_progress_cb(task_manager: TaskManager, task_id: int):
+    async def cb(current: int, total: int, message: str):
+        progress = int((current / total) * 100) if total > 0 else 0
+        await task_manager.update_progress(task_id, progress, message)
+    return cb
+
+
+async def _run_force_update_bg(pool, task_id: int, router_id: int, triggered_by: str):
+    task_manager = TaskManager(pool)
+    await task_manager.start_task(task_id)
+    from irr_daemon.vault.manager import VaultManager
+    vault_key = settings.effective_vault_key
+    vault_manager = VaultManager(vault_key) if vault_key else None
+    runner = SyncRunner(pool, settings.routinator_url, vault_manager)
+    try:
+        result = await runner.push_single_router(router_id, force=True, progress_cb=_make_progress_cb(task_manager, task_id))
+        if result.get("error"):
+            await task_manager.fail_task(task_id, result["error"])
+        else:
+            await task_manager.complete_task(task_id, result)
+    except Exception as e:
+        log.error("Force update task %d failed: %s", task_id, e)
+        await task_manager.fail_task(task_id, str(e))
+
+
+def register_router_routes(app, pool, audit_logger):
+    router = APIRouter(prefix="/api/routers", tags=["routers"])
+    task_manager = TaskManager(pool)
+
+    class RouterCreate(BaseModel):
+        name: str
+        hostname: str
+        port: int = 22
+        platform: str
+        dry_run: bool = True
+
+    @router.get("")
+    async def list_routers(current_user: dict = Depends(get_current_user)):
+        async with pool.acquire() as conn:
+            rows = await conn.fetch("SELECT * FROM routers ORDER BY name")
+            return [dict(r) for r in rows]
+
+    @router.post("")
+    async def create_router(req: RouterCreate, current_user: dict = Depends(require_role("operator"))):
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "INSERT INTO routers (name, hostname, port, platform, dry_run, enabled, created_at, updated_at) "
+                "VALUES ($1, $2, $3, $4, $5, true, $6, $7) RETURNING id",
+                req.name, req.hostname, req.port, req.platform, req.dry_run,
+                datetime.utcnow(), datetime.utcnow(),
+            )
+            await audit_logger.log(current_user["sub"], current_user["username"], "create_router", "router", str(row["id"]), role=current_user.get("role"))
+            return {"id": row["id"], "name": req.name}
+
+    @router.delete("/{router_id}")
+    async def delete_router(router_id: int, current_user: dict = Depends(require_role("operator"))):
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow("DELETE FROM routers WHERE id = $1 RETURNING name", router_id)
+            if not row:
+                raise HTTPException(status_code=404, detail="Router not found")
+            await audit_logger.log(current_user["sub"], current_user["username"], "delete_router", "router", str(router_id), role=current_user.get("role"))
+            return {"deleted": row["name"]}
+
+    @router.get("/{router_id}/status")
+    async def get_router_status(router_id: int, current_user: dict = Depends(get_current_user)):
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
+            if not row:
+                raise HTTPException(status_code=404, detail="Router not found")
+            return dict(row)
+
+    @router.post("/{router_id}/dry-run")
+    async def toggle_dry_run(router_id: int, dry_run: bool, current_user: dict = Depends(require_role("operator"))):
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE routers SET dry_run = $1, updated_at = $2 WHERE id = $3",
+                dry_run, datetime.utcnow(), router_id,
+            )
+            await audit_logger.log(current_user["sub"], current_user["username"], "toggle_dry_run", "router", str(router_id), role=current_user.get("role"))
+            return {"dry_run": dry_run}
+
+    @router.get("/{router_id}/preview")
+    async def get_config_preview(router_id: int, current_user: dict = Depends(get_current_user)):
+        from irr_daemon.merge.aggregate import AggregatedPrefix
+        from irr_daemon.config.generator import ConfigGenerator
+        async with pool.acquire() as conn:
+            router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
+            if not router:
+                raise HTTPException(status_code=404, detail="Router not found")
+            asns = await conn.fetch("SELECT * FROM asns WHERE enabled = true")
+
+        all_prefixes = []
+        for asn_row in asns:
+            async with pool.acquire() as conn:
+                prefix_rows = await conn.fetch(
+                    "SELECT * FROM prefixes WHERE asn_id = $1", asn_row["id"]
+                )
+            for pr in prefix_rows:
+                all_prefixes.append(AggregatedPrefix(
+                    prefix=pr["prefix"],
+                    origin_asn=pr["origin_asn"],
+                    ip_version=pr["ip_version"],
+                    irr_sources=set((pr["irr_sources"] or "").split(",")),
+                ))
+
+        generator = ConfigGenerator()
+        config_text = generator.generate(
+            router["platform"], 0, all_prefixes,
+            naming_format_v4=asns[0]["naming_format_v4"] if asns else "AS%d-PO",
+            naming_format_v6=asns[0]["naming_format_v6"] if asns else "AS%d-PO-v6",
+        )
+        return {"preview": config_text, "router_id": router_id}
+
+    @router.post("/{router_id}/force-update")
+    async def force_update(router_id: int, current_user: dict = Depends(require_role("operator"))):
+        async with pool.acquire() as conn:
+            router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
+            if not router:
+                raise HTTPException(status_code=404, detail="Router not found")
+
+        task_id = await task_manager.create_task("force_update", triggered_by=current_user["username"])
+        asyncio.create_task(_run_force_update_bg(pool, task_id, router_id, current_user["username"]))
+        await audit_logger.log(current_user["sub"], current_user["username"], "force_update", "router", str(router_id), role=current_user.get("role"))
+        return {"task_id": task_id}
+
+    app.include_router(router)

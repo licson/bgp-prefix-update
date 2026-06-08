@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: irr_rpki
+      POSTGRES_USER: irr_rpki
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U irr_rpki"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  routinator:
+    image: nlnetlabs/routinator:latest
+    volumes:
+      - rpki_cache:/home/routinator/.rpki-cache
+    ports:
+      - "127.0.0.1:9556:9556"
+    command: ["--strict", "server", "--rtr", "0.0.0.0:323", "--http", "0.0.0.0:9556"]
+
+  daemon:
+    build: .
+    ports:
+      - "${LISTEN_PORT:-8080}:${LISTEN_PORT:-8080}"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://irr_rpki:${POSTGRES_PASSWORD:-changeme}@db:5432/irr_rpki
+      ROUTINATOR_URL: http://routinator:9556
+      VAULT_MASTER_KEY: ${VAULT_MASTER_KEY}
+      VAULT_MASTER_KEY_FILE: ${VAULT_MASTER_KEY_FILE}
+      LISTEN_PORT: ${LISTEN_PORT:-8080}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      db:
+        condition: service_healthy
+      routinator:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  rpki_cache:

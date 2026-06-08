@@ -1,0 +1,185 @@
+import asyncio
+import logging
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from irr_daemon.web.auth import get_current_user, require_role
+from irr_daemon.web.tasks import TaskManager
+from irr_daemon.sync_runner import SyncRunner
+from irr_daemon.config import settings
+
+log = logging.getLogger(__name__)
+
+
+class ExclusionCreate(BaseModel):
+    prefix: str
+    ip_version: int = 4
+
+
+def _make_progress_cb(task_manager: TaskManager, task_id: int):
+    async def cb(current: int, total: int, message: str):
+        progress = int((current / total) * 100) if total > 0 else 0
+        await task_manager.update_progress(task_id, progress, message)
+    return cb
+
+
+async def _run_fetch_cycle_bg(pool, task_id: int, triggered_by: str):
+    task_manager = TaskManager(pool)
+    await task_manager.start_task(task_id)
+    from irr_daemon.vault.manager import VaultManager
+    vault_key = settings.effective_vault_key
+    vault_manager = VaultManager(vault_key) if vault_key else None
+    runner = SyncRunner(pool, settings.routinator_url, vault_manager)
+    try:
+        results = await runner.run_fetch_cycle(progress_cb=_make_progress_cb(task_manager, task_id))
+        await task_manager.complete_task(task_id, results)
+    except Exception as e:
+        log.error("Fetch cycle task %d failed: %s", task_id, e)
+        await task_manager.fail_task(task_id, str(e))
+
+
+async def _run_push_cycle_bg(pool, task_id: int, triggered_by: str):
+    task_manager = TaskManager(pool)
+    await task_manager.start_task(task_id)
+    from irr_daemon.vault.manager import VaultManager
+    vault_key = settings.effective_vault_key
+    vault_manager = VaultManager(vault_key) if vault_key else None
+    runner = SyncRunner(pool, settings.routinator_url, vault_manager)
+    try:
+        results = await runner.run_push_cycle(progress_cb=_make_progress_cb(task_manager, task_id))
+        await task_manager.complete_task(task_id, results)
+    except Exception as e:
+        log.error("Push cycle task %d failed: %s", task_id, e)
+        await task_manager.fail_task(task_id, str(e))
+
+
+async def _run_bogon_sync_bg(pool, task_id: int, triggered_by: str):
+    task_manager = TaskManager(pool)
+    await task_manager.start_task(task_id)
+    from irr_daemon.merge.merger import PrefixMerger
+    from irr_daemon.rpki.client import RoutinatorClient
+    merger = PrefixMerger(routinator_client=RoutinatorClient(settings.routinator_url))
+    try:
+        prefixes = await merger.sync_bogon_lists()
+        async with pool.acquire() as conn:
+            await conn.execute("DELETE FROM bogon_prefixes")
+            for prefix in prefixes:
+                ip_version = 6 if ":" in prefix else 4
+                await conn.execute(
+                    "INSERT INTO bogon_prefixes (prefix, ip_version, synced_at) VALUES ($1, $2, $3)",
+                    prefix, ip_version, datetime.utcnow(),
+                )
+        await task_manager.complete_task(task_id, {"count": len(prefixes)})
+    except Exception as e:
+        log.error("Bogon sync task %d failed: %s", task_id, e)
+        await task_manager.fail_task(task_id, str(e))
+
+
+def register_exclusion_routes(app, pool, audit_logger):
+    router = APIRouter(prefix="/api", tags=["exclusions-schedule"])
+    task_manager = TaskManager(pool)
+
+    @router.get("/exclusions")
+    async def list_exclusions(current_user: dict = Depends(get_current_user)):
+        async with pool.acquire() as conn:
+            rows = await conn.fetch("SELECT id, prefix, ip_version, added_by, added_at FROM custom_exclusions ORDER BY prefix")
+            return [dict(r) for r in rows]
+
+    @router.post("/exclusions")
+    async def create_exclusion(req: ExclusionCreate, current_user: dict = Depends(require_role("operator"))):
+        async with pool.acquire() as conn:
+            try:
+                row = await conn.fetchrow(
+                    "INSERT INTO custom_exclusions (prefix, ip_version, added_by, added_at) "
+                    "VALUES ($1, $2, $3, $4) RETURNING id",
+                    req.prefix, req.ip_version, current_user["username"], datetime.utcnow(),
+                )
+            except Exception as e:
+                if "unique" in str(e).lower():
+                    raise HTTPException(status_code=409, detail="Exclusion already exists")
+                raise
+            await audit_logger.log(current_user["sub"], current_user["username"], "add_exclusion", "exclusion", req.prefix, role=current_user.get("role"))
+            return {"id": row["id"], "prefix": req.prefix}
+
+    @router.delete("/exclusions/{exclusion_id}")
+    async def delete_exclusion(exclusion_id: int, current_user: dict = Depends(require_role("operator"))):
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow("DELETE FROM custom_exclusions WHERE id = $1 RETURNING prefix", exclusion_id)
+            if not row:
+                raise HTTPException(status_code=404, detail="Exclusion not found")
+            await audit_logger.log(current_user["sub"], current_user["username"], "delete_exclusion", "exclusion", row["prefix"], role=current_user.get("role"))
+            return {"deleted": row["prefix"]}
+
+    @router.get("/bogons/status")
+    async def bogon_status(current_user: dict = Depends(get_current_user)):
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow("SELECT COUNT(*) as count, MAX(synced_at) as last_sync FROM bogon_prefixes")
+            return {"count": row["count"], "last_sync": row["last_sync"].isoformat() if row["last_sync"] else None}
+
+    @router.post("/bogons/sync")
+    async def trigger_bogon_sync(current_user: dict = Depends(require_role("operator"))):
+        if await task_manager.is_running("bogon_sync"):
+            raise HTTPException(status_code=409, detail="Bogon sync is already running")
+        task_id = await task_manager.create_task("bogon_sync", triggered_by=current_user["username"])
+        asyncio.create_task(_run_bogon_sync_bg(pool, task_id, current_user["username"]))
+        await audit_logger.log(current_user["sub"], current_user["username"], "trigger_bogon_sync", "system", role=current_user.get("role"))
+        return {"task_id": task_id}
+
+    @router.get("/schedule")
+    async def get_schedule(current_user: dict = Depends(get_current_user)):
+        async with pool.acquire() as conn:
+            rows = await conn.fetch("SELECT * FROM schedule_config ORDER BY job_type")
+        result = []
+        for row in rows:
+            item = dict(row)
+            last_run = await conn.fetchrow(
+                "SELECT status, completed_at FROM sync_runs WHERE sync_type = $1 ORDER BY started_at DESC LIMIT 1",
+                row["job_type"],
+            )
+            if last_run:
+                item["last_run_status"] = last_run["status"]
+                item["last_run_at"] = last_run["completed_at"].isoformat() if last_run["completed_at"] else None
+            else:
+                item["last_run_status"] = None
+                item["last_run_at"] = None
+            result.append(item)
+        return result
+
+    @router.put("/schedule/{job_type}")
+    async def update_schedule(job_type: str, cron_expression: str, enabled: bool = True,
+                              current_user: dict = Depends(require_role("admin"))):
+        from apscheduler.triggers.cron import CronTrigger
+        try:
+            CronTrigger.from_crontab(cron_expression)
+        except Exception:
+            raise HTTPException(status_code=422, detail="Invalid cron expression")
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "INSERT INTO schedule_config (job_type, cron_expression, enabled, updated_at) "
+                "VALUES ($1, $2, $3, $4) "
+                "ON CONFLICT (job_type) DO UPDATE SET cron_expression = $2, enabled = $3, updated_at = $4",
+                job_type, cron_expression, enabled, datetime.utcnow(),
+            )
+            await audit_logger.log(current_user["sub"], current_user["username"], "update_schedule", "schedule", job_type, role=current_user.get("role"))
+        return {"updated": True}
+
+    @router.post("/schedule/trigger-fetch")
+    async def trigger_fetch(current_user: dict = Depends(require_role("operator"))):
+        if await task_manager.is_running("fetch"):
+            raise HTTPException(status_code=409, detail="Fetch cycle is already running")
+        task_id = await task_manager.create_task("fetch", triggered_by=current_user["username"])
+        asyncio.create_task(_run_fetch_cycle_bg(pool, task_id, current_user["username"]))
+        await audit_logger.log(current_user["sub"], current_user["username"], "trigger_fetch", "system", role=current_user.get("role"))
+        return {"task_id": task_id}
+
+    @router.post("/schedule/trigger-push")
+    async def trigger_push(current_user: dict = Depends(require_role("operator"))):
+        if await task_manager.is_running("push"):
+            raise HTTPException(status_code=409, detail="Push cycle is already running")
+        task_id = await task_manager.create_task("push", triggered_by=current_user["username"])
+        asyncio.create_task(_run_push_cycle_bg(pool, task_id, current_user["username"]))
+        await audit_logger.log(current_user["sub"], current_user["username"], "trigger_push", "system", role=current_user.get("role"))
+        return {"task_id": task_id}
+
+    app.include_router(router)

@@ -1,0 +1,16 @@
+{% if prefixes_v4 %}
+prefix-set {{ name }}
+{% for prefix in prefixes_v4 %}
+  {{ prefix.prefix }}
+{% endfor %}
+end-prefix-set
+!
+{% endif %}
+{% if prefixes_v6 %}
+prefix-set {{ name_v6 }}
+{% for prefix in prefixes_v6 %}
+  {{ prefix.prefix }}
+{% endfor %}
+end-prefix-set
+!
+{% endif %}

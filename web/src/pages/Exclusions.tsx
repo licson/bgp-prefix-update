@@ -1,0 +1,141 @@
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import {
+  Paper, Typography, Table, TableBody, TableCell, TableContainer,
+  TableHead, TableRow, Button, TextField, Box, Chip, CircularProgress, Alert
+} from '@mui/material'
+import { Sync } from '@mui/icons-material'
+import api from '../api/client'
+import { useNotificationStore } from '../store/notifications'
+
+export default function Exclusions() {
+  const queryClient = useQueryClient()
+  const enqueue = useNotificationStore((s) => s.enqueue)
+  const [prefix, setPrefix] = useState('')
+
+  const { data: exclusions = [], isLoading: exclLoading, isError: exclError, error: exclErr } = useQuery({
+    queryKey: ['exclusions'],
+    queryFn: () => api.get('/exclusions').then((r) => r.data),
+  })
+
+  const { data: bogonStatus, isLoading: bogonLoading } = useQuery({
+    queryKey: ['bogons'],
+    queryFn: () => api.get('/bogons/status').then((r) => r.data),
+  })
+
+  const createExclusion = useMutation({
+    mutationFn: () => api.post('/exclusions', { prefix }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['exclusions'] })
+      setPrefix('')
+      enqueue('Exclusion added', 'success')
+    },
+    onError: (err: any) => {
+      enqueue(err?.response?.data?.detail || 'Failed to add exclusion', 'error')
+    },
+  })
+
+  const deleteExclusion = useMutation({
+    mutationFn: (id: number) => api.delete(`/exclusions/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['exclusions'] })
+      enqueue('Exclusion removed', 'success')
+    },
+    onError: (err: any) => {
+      enqueue(err?.response?.data?.detail || 'Failed to remove exclusion', 'error')
+    },
+  })
+
+  const bogonSync = useMutation({
+    mutationFn: () => api.post('/bogons/sync'),
+    onSuccess: (response: any) => {
+      const taskId = response.data.task_id
+      enqueue(`Bogon sync started (task ${taskId})`, 'info')
+      queryClient.invalidateQueries({ queryKey: ['bogons'] })
+    },
+    onError: (err: any) => {
+      enqueue(err?.response?.data?.detail || 'Bogon sync failed', 'error')
+    },
+  })
+
+  if (exclLoading || bogonLoading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+        <CircularProgress />
+      </Box>
+    )
+  }
+
+  if (exclError) {
+    return (
+      <Alert severity="error" sx={{ m: 2 }}>
+        Failed to load exclusions: {(exclErr as any)?.response?.data?.detail || 'Unknown error'}
+      </Alert>
+    )
+  }
+
+  return (
+    <Box>
+      <Typography variant="h5" gutterBottom>Exclusions & Bogons</Typography>
+
+      <Paper sx={{ p: 2, mb: 2 }}>
+        <Typography variant="subtitle1" gutterBottom>Bogon Prefix Status</Typography>
+        <Typography variant="body2">
+          Count: {bogonStatus?.count ?? '-'} | Last Sync: {bogonStatus?.last_sync ? new Date(bogonStatus.last_sync).toLocaleString() : 'Never'}
+        </Typography>
+        <Button
+          variant="outlined"
+          startIcon={<Sync />}
+          sx={{ mt: 1 }}
+          onClick={() => bogonSync.mutate()}
+          disabled={bogonSync.isPending}
+        >
+          Sync Bogons Now
+        </Button>
+      </Paper>
+
+      <Paper sx={{ p: 2, mb: 2 }}>
+        <Typography variant="subtitle1" gutterBottom>Add Exclusion</Typography>
+        <TextField
+          size="small"
+          label="Prefix (e.g. 192.0.2.0/24)"
+          value={prefix}
+          onChange={(e) => setPrefix(e.target.value)}
+          sx={{ mr: 1, minWidth: 250 }}
+        />
+        <Button variant="contained" onClick={() => createExclusion.mutate()} disabled={createExclusion.isPending}>
+          Add
+        </Button>
+      </Paper>
+
+      <TableContainer component={Paper}>
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableCell>Prefix</TableCell>
+              <TableCell>IP Version</TableCell>
+              <TableCell>Added By</TableCell>
+              <TableCell>Added At</TableCell>
+              <TableCell>Actions</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {exclusions.map((e: any) => (
+              <TableRow key={e.id}>
+                <TableCell>{e.prefix}</TableCell>
+                <TableCell>{e.ip_version}</TableCell>
+                <TableCell>{e.added_by}</TableCell>
+                <TableCell>{e.added_at ? new Date(e.added_at).toLocaleString() : '-'}</TableCell>
+                <TableCell>
+                  <Button size="small" color="error" onClick={() => deleteExclusion.mutate(e.id)} disabled={deleteExclusion.isPending}>
+                    Remove
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Box>
+  )
+}

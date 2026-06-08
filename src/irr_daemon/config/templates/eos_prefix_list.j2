@@ -1,0 +1,13 @@
+!
+{% if prefixes_v4 %}
+{% for prefix in prefixes_v4 %}
+ip prefix-list {{ name }} seq {{ 5 + loop.index0 * 5 }} permit {{ prefix.prefix }}
+{% endfor %}
+!
+{% endif %}
+{% if prefixes_v6 %}
+{% for prefix in prefixes_v6 %}
+ipv6 prefix-list {{ name_v6 }} seq {{ 5 + loop.index0 * 5 }} permit {{ prefix.prefix }}
+{% endfor %}
+!
+{% endif %}

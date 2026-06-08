@@ -1,0 +1,60 @@
+[project]
+name = "irr-rpki-router-sync-daemon"
+version = "0.1.0"
+description = "Multi-DB IRR/RPKI prefix tracking, config generation, and router SSH deployment daemon"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "asyncpg>=0.30.0",
+    "psycopg[binary]>=3.2.0",
+    "scrapli>=2024.7.30",
+    "scrapli-community>=2024.7.30",
+    "httpx>=0.27.0",
+    "apscheduler>=3.10.0",
+    "jinja2>=3.1.0",
+    "bcrypt>=4.2.0",
+    "pyjwt>=2.9.0",
+    "pydantic>=2.0.0",
+    "pydantic-settings>=2.0.0",
+    "cryptography>=43.0.0",
+    "alembic>=1.14.0",
+    "python-multipart>=0.0.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.6.0",
+    "black>=24.0.0",
+    "mypy>=1.11.0",
+]
+
+[build-system]
+requires = ["setuptools>=75.0.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.black]
+line-length = 100
+target-version = ["py312"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["irr_daemon"]

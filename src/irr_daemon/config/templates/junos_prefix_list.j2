@@ -1,0 +1,18 @@
+{% if prefixes_v4 or prefixes_v6 %}
+policy-options {
+{% if prefixes_v4 %}
+    prefix-list {{ name }} {
+{% for prefix in prefixes_v4 %}
+        {{ prefix.prefix }};
+{% endfor %}
+    }
+{% endif %}
+{% if prefixes_v6 %}
+    prefix-list {{ name_v6 }} {
+{% for prefix in prefixes_v6 %}
+        {{ prefix.prefix }};
+{% endfor %}
+    }
+{% endif %}
+}
+{% endif %}
