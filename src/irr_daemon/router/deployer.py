@@ -54,6 +54,7 @@ class RouterDeployer:
                 port=conn_info.port,
                 **auth,
                 transport="asyncssh",
+                auth_strict_key=False,
                 timeout_socket=10,
                 timeout_transport=10,
                 timeout_ops=30,
