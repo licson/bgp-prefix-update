@@ -33,19 +33,28 @@ class TestCompressIpv6:
 
 
 class MockStreamReader:
-    def __init__(self, responses: list[bytes]):
+    def __init__(self, responses: list[bytes], data_reads: list[bytes] | None = None):
         self.responses = responses
-        self.idx = 0
+        self.data_reads = data_reads or []
+        self._resp_idx = 0
+        self._data_idx = 0
 
     async def readline(self):
-        if self.idx < len(self.responses):
-            line = self.responses[self.idx]
-            self.idx += 1
+        if self._resp_idx < len(self.responses):
+            line = self.responses[self._resp_idx]
+            self._resp_idx += 1
             return line
         return b""
 
+    async def read(self, n: int) -> bytes:
+        if self._data_idx < len(self.data_reads):
+            chunk = self.data_reads[self._data_idx]
+            self._data_idx += 1
+            return chunk[:n]
+        return b""
+
     def at_eof(self):
-        return self.idx >= len(self.responses)
+        return self._resp_idx >= len(self.responses)
 
 
 class MockStreamWriter:
@@ -70,15 +79,19 @@ class MockStreamWriter:
         return self._closed
 
 
+def _make_irrd_response(data: str) -> tuple[list[bytes], list[bytes]]:
+    encoded = data.encode("utf-8")
+    header = f"A{len(encoded)}\n".encode()
+    footer = b"C\n"
+    return [header, footer], [encoded]
+
+
 @pytest.mark.asyncio
 async def test_get_routes_v4_parses_prefixes():
     client = IRRdClient("localhost", name="test")
-    client._reader = MockStreamReader([
-        b"A 10.0.0.0\n",
-        b"A 192.168.0.0\n",
-        b"A 172.16.0.0 0 0 0 0\n",
-        b"E\n",
-    ])
+    payload = "10.0.0.0/8 192.168.0.0/24 172.16.0.0/16"
+    headers_footers, data_chunks = _make_irrd_response(payload)
+    client._reader = MockStreamReader(headers_footers, data_chunks)
     client._writer = MockStreamWriter()
     prefixes = await client.get_routes_v4(65530)
     assert "10.0.0.0/8" in prefixes
@@ -87,12 +100,23 @@ async def test_get_routes_v4_parses_prefixes():
 
 
 @pytest.mark.asyncio
+async def test_get_routes_v4_classful_fix():
+    client = IRRdClient("localhost", name="test")
+    payload = "10.0.0.0 192.168.0.0"
+    headers_footers, data_chunks = _make_irrd_response(payload)
+    client._reader = MockStreamReader(headers_footers, data_chunks)
+    client._writer = MockStreamWriter()
+    prefixes = await client.get_routes_v4(65530)
+    assert "10.0.0.0/8" in prefixes
+    assert "192.168.0.0/24" in prefixes
+
+
+@pytest.mark.asyncio
 async def test_get_routes_v6_compressed():
     client = IRRdClient("localhost", name="test")
-    client._reader = MockStreamReader([
-        b"A 2001:0db8:0000:0000:0000:0000:0000:0001/64\n",
-        b"E\n",
-    ])
+    payload = "2001:0db8:0000:0000:0000:0000:0000:0001/64"
+    headers_footers, data_chunks = _make_irrd_response(payload)
+    client._reader = MockStreamReader(headers_footers, data_chunks)
     client._writer = MockStreamWriter()
     prefixes = await client.get_routes_v6(65530)
     assert "2001:db8::1/64" in prefixes
@@ -101,42 +125,37 @@ async def test_get_routes_v6_compressed():
 @pytest.mark.asyncio
 async def test_get_set_members():
     client = IRRdClient("localhost", name="test")
-    client._reader = MockStreamReader([
-        b"A AS65530\n",
-        b"A AS65531\n",
-        b"E\n",
-    ])
+    payload = "AS65530 AS65531"
+    headers_footers, data_chunks = _make_irrd_response(payload)
+    client._reader = MockStreamReader(headers_footers, data_chunks)
     client._writer = MockStreamWriter()
     members = await client.get_set_members("AS-EXAMPLE")
     assert members == ["AS65530", "AS65531"]
 
 
 @pytest.mark.asyncio
-async def test_error_response():
+async def test_key_not_found_returns_empty():
     client = IRRdClient("localhost", name="test")
-    client._reader = MockStreamReader([
-        b"D Unknown object\n",
-    ])
+    client._reader = MockStreamReader([b"D\n"])
     client._writer = MockStreamWriter()
-    with pytest.raises(Exception, match="Unknown object"):
-        await client.get_routes_v4(65530)
+    prefixes = await client.get_routes_v4(65530)
+    assert prefixes == []
 
 
 @pytest.mark.asyncio
 async def test_failure_response():
     client = IRRdClient("localhost", name="test")
-    client._reader = MockStreamReader([
-        b"F Internal error\n",
-    ])
+    client._reader = MockStreamReader([b"F Internal error\n"])
     client._writer = MockStreamWriter()
     with pytest.raises(Exception, match="Internal error"):
         await client.get_routes_v4(65530)
 
 
 @pytest.mark.asyncio
-async def test_set_source_sends_command():
+async def test_set_source_sends_command_and_reads_response():
     client = IRRdClient("localhost", name="test")
-    client._reader = MockStreamReader([b"E\n"])
+    headers_footers, data_chunks = _make_irrd_response("RADB")
+    client._reader = MockStreamReader(headers_footers, data_chunks)
     client._writer = MockStreamWriter()
     await client.set_source("RADB")
     assert b"!sRADB\n" in client._writer.sent
@@ -155,6 +174,7 @@ async def test_disconnect_closes_writer():
     client = IRRdClient("localhost", name="test")
     writer = MockStreamWriter()
     client._writer = writer
+    client._reader = MockStreamReader([])
     await client.disconnect()
     assert writer._closed
 
@@ -162,8 +182,40 @@ async def test_disconnect_closes_writer():
 @pytest.mark.asyncio
 async def test_async_context_manager():
     client = IRRdClient("localhost", name="test")
-    client._reader = MockStreamReader([])
+    client._reader = MockStreamReader([b"A0\n"], [])
     client._writer = MockStreamWriter()
     client.connect = AsyncMock()
     async with client:
         assert client._writer is not None
+
+
+@pytest.mark.asyncio
+async def test_read_response_with_data():
+    client = IRRdClient("localhost", name="test")
+    payload = "hello world"
+    encoded = payload.encode("utf-8")
+    client._reader = MockStreamReader(
+        [f"A{len(encoded)}\n".encode(), b"C\n"],
+        [encoded],
+    )
+    client._writer = MockStreamWriter()
+    result = await client._read_response()
+    assert result == "hello world"
+
+
+@pytest.mark.asyncio
+async def test_read_response_empty_c():
+    client = IRRdClient("localhost", name="test")
+    client._reader = MockStreamReader([b"C\n"])
+    client._writer = MockStreamWriter()
+    result = await client._read_response()
+    assert result == ""
+
+
+@pytest.mark.asyncio
+async def test_read_response_d_key_not_found():
+    client = IRRdClient("localhost", name="test")
+    client._reader = MockStreamReader([b"D\n"])
+    client._writer = MockStreamWriter()
+    result = await client._read_response()
+    assert result is None
