@@ -9,7 +9,7 @@ from irr_daemon.merge.aggregate import aggregate_prefixes, AggregatedPrefix
 from irr_daemon.config.generator import ConfigGenerator
 from irr_daemon.router.deployer import RouterDeployer, RouterConnection
 from irr_daemon.web.notifications import NotificationService
-from irr_daemon.vault.manager import VaultManager
+from irr_daemon.vault.manager import VaultManager, VaultError
 
 log = logging.getLogger(__name__)
 
@@ -231,20 +231,25 @@ class SyncRunner:
                             "SELECT * FROM vault_entries WHERE router_id = $1", router["id"]
                         )
                     if vault_row:
-                        encrypted = {
-                            "username": vault_row["username"],
-                            "password": vault_row.get("encrypted_password"),
-                            "private_key": vault_row.get("encrypted_private_key"),
-                        }
-                        decrypted = self.vault_manager.retrieve(encrypted)
-                        conn_info = RouterConnection(
-                            hostname=router["hostname"],
-                            port=router["port"],
-                            username=decrypted.get("username", ""),
-                            password=decrypted.get("password"),
-                            private_key=decrypted.get("private_key"),
-                        )
-                        VaultManager.discard(decrypted)
+                        try:
+                            encrypted = {
+                                "username": vault_row["username"],
+                                "password": vault_row.get("encrypted_password"),
+                                "private_key": vault_row.get("encrypted_private_key"),
+                            }
+                            decrypted = self.vault_manager.retrieve(encrypted)
+                            conn_info = RouterConnection(
+                                hostname=router["hostname"],
+                                port=router["port"],
+                                username=decrypted.get("username", ""),
+                                password=decrypted.get("password"),
+                                private_key=decrypted.get("private_key"),
+                            )
+                            VaultManager.discard(decrypted)
+                        except VaultError as e:
+                            log.error("Vault error for router %s: %s", router["name"], e)
+                            results["errors"].append(f"Router {router['name']}: {e}")
+                            continue
 
                 if conn_info:
                     router_configs.append({
@@ -342,20 +347,24 @@ class SyncRunner:
                     "SELECT * FROM vault_entries WHERE router_id = $1", router["id"]
                 )
             if vault_row:
-                encrypted = {
-                    "username": vault_row["username"],
-                    "password": vault_row.get("encrypted_password"),
-                    "private_key": vault_row.get("encrypted_private_key"),
-                }
-                decrypted = self.vault_manager.retrieve(encrypted)
-                conn_info = RouterConnection(
-                    hostname=router["hostname"],
-                    port=router["port"],
-                    username=decrypted.get("username", ""),
-                    password=decrypted.get("password"),
-                    private_key=decrypted.get("private_key"),
-                )
-                VaultManager.discard(decrypted)
+                try:
+                    encrypted = {
+                        "username": vault_row["username"],
+                        "password": vault_row.get("encrypted_password"),
+                        "private_key": vault_row.get("encrypted_private_key"),
+                    }
+                    decrypted = self.vault_manager.retrieve(encrypted)
+                    conn_info = RouterConnection(
+                        hostname=router["hostname"],
+                        port=router["port"],
+                        username=decrypted.get("username", ""),
+                        password=decrypted.get("password"),
+                        private_key=decrypted.get("private_key"),
+                    )
+                    VaultManager.discard(decrypted)
+                except VaultError as e:
+                    log.error("Vault error for router %d: %s", router_id, e)
+                    return {"error": str(e)}
 
         if not conn_info:
             return {"error": "No vault credentials for router"}

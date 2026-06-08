@@ -35,8 +35,9 @@ async def _run_fetch_cycle_bg(pool, task_id: int, triggered_by: str):
         results = await runner.run_fetch_cycle(progress_cb=_make_progress_cb(task_manager, task_id))
         await task_manager.complete_task(task_id, results)
     except Exception as e:
-        log.error("Fetch cycle task %d failed: %s", task_id, e)
-        await task_manager.fail_task(task_id, str(e))
+        log.error("Fetch cycle task %d failed: %s", task_id, e, exc_info=True)
+        error_msg = str(e) or f"{e.__class__.__name__}"
+        await task_manager.fail_task(task_id, error_msg)
 
 
 async def _run_push_cycle_bg(pool, task_id: int, triggered_by: str):
@@ -50,8 +51,9 @@ async def _run_push_cycle_bg(pool, task_id: int, triggered_by: str):
         results = await runner.run_push_cycle(progress_cb=_make_progress_cb(task_manager, task_id))
         await task_manager.complete_task(task_id, results)
     except Exception as e:
-        log.error("Push cycle task %d failed: %s", task_id, e)
-        await task_manager.fail_task(task_id, str(e))
+        log.error("Push cycle task %d failed: %s", task_id, e, exc_info=True)
+        error_msg = str(e) or f"{e.__class__.__name__}"
+        await task_manager.fail_task(task_id, error_msg)
 
 
 async def _run_bogon_sync_bg(pool, task_id: int, triggered_by: str):
@@ -72,8 +74,9 @@ async def _run_bogon_sync_bg(pool, task_id: int, triggered_by: str):
                 )
         await task_manager.complete_task(task_id, {"count": len(prefixes)})
     except Exception as e:
-        log.error("Bogon sync task %d failed: %s", task_id, e)
-        await task_manager.fail_task(task_id, str(e))
+        log.error("Bogon sync task %d failed: %s", task_id, e, exc_info=True)
+        error_msg = str(e) or f"{e.__class__.__name__}"
+        await task_manager.fail_task(task_id, error_msg)
 
 
 def register_exclusion_routes(app, pool, audit_logger):

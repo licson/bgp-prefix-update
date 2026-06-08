@@ -34,8 +34,9 @@ async def _run_force_update_bg(pool, task_id: int, router_id: int, triggered_by:
         else:
             await task_manager.complete_task(task_id, result)
     except Exception as e:
-        log.error("Force update task %d failed: %s", task_id, e)
-        await task_manager.fail_task(task_id, str(e))
+        log.error("Force update task %d failed: %s", task_id, e, exc_info=True)
+        error_msg = str(e) or f"{e.__class__.__name__}"
+        await task_manager.fail_task(task_id, error_msg)
 
 
 def register_router_routes(app, pool, audit_logger):

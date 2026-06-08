@@ -1,9 +1,13 @@
 import logging
 from typing import Optional, Dict
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 
 log = logging.getLogger(__name__)
+
+
+class VaultError(Exception):
+    """Raised when vault operations fail."""
 
 
 class VaultManager:
@@ -43,7 +47,12 @@ class VaultManager:
         decrypted = {}
         for key, value in encrypted_creds.items():
             if value:
-                decrypted[key] = self.decrypt(value)
+                try:
+                    decrypted[key] = self.decrypt(value)
+                except InvalidToken as exc:
+                    raise VaultError(
+                        "Failed to decrypt vault credentials; the VAULT_MASTER_KEY may be incorrect or the credential was encrypted with a different key."
+                    ) from exc
         return decrypted
 
     @staticmethod
