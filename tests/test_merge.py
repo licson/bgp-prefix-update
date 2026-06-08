@@ -111,6 +111,36 @@ async def test_merge_adds_rpki_only(merger):
     assert rpki_only[0].rpki_status == "Valid"
 
 
+@pytest.mark.asyncio
+async def test_merge_includes_rpki_only_for_as_set_member(merger):
+    merger.routinator_client.get_vrps = AsyncMock(return_value=[
+        type("VRP", (), {"prefix": "192.0.2.0/24", "origin_asn": 65531, "max_length": 24})(),
+    ])
+    merger.routinator_client.validate_prefixes_batch = AsyncMock(return_value=[])
+
+    fetched = [FetchedPrefix(prefix="203.0.113.0/24", origin_asn=65530, ip_version=4)]
+    result = await merger.merge(fetched, as_set_member_asns={65530, 65531})
+    valid = merger.get_valid(result)
+    rpki_only = [v for v in valid if v.is_rpki_only]
+    assert len(rpki_only) == 1
+    assert rpki_only[0].prefix == "192.0.2.0/24"
+    assert rpki_only[0].origin_asn == 65531
+
+
+@pytest.mark.asyncio
+async def test_merge_excludes_rpki_only_for_unrelated_asn(merger):
+    merger.routinator_client.get_vrps = AsyncMock(return_value=[
+        type("VRP", (), {"prefix": "192.0.2.0/24", "origin_asn": 99999, "max_length": 24})(),
+    ])
+    merger.routinator_client.validate_prefixes_batch = AsyncMock(return_value=[])
+
+    fetched = [FetchedPrefix(prefix="203.0.113.0/24", origin_asn=65530, ip_version=4)]
+    result = await merger.merge(fetched, as_set_member_asns=set())
+    valid = merger.get_valid(result)
+    rpki_only = [v for v in valid if v.is_rpki_only]
+    assert len(rpki_only) == 0
+
+
 def test_remove_overlapping():
     import ipaddress
     nets = [

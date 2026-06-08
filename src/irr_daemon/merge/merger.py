@@ -92,7 +92,9 @@ class PrefixMerger:
         return plen > self.max_prefix_length_v6
 
     async def merge(
-        self, fetched_prefixes: List[FetchedPrefix]
+        self,
+        fetched_prefixes: List[FetchedPrefix],
+        as_set_member_asns: Optional[Set[int]] = None,
     ) -> List[MergedPrefix]:
         rpki_map: Dict[Tuple[str, int], str] = {}
         rpki_only_map: Dict[Tuple[str, int], MergedPrefix] = {}
@@ -110,18 +112,17 @@ class PrefixMerger:
                     is_rpki_only=True,
                 )
 
-            # Collect origin ASNs from IRR data to scope RPKI-only inclusion
             irr_asns = set(fp.origin_asn for fp in fetched_prefixes)
+            scoped_asns = irr_asns | (as_set_member_asns or set())
 
             batch_items = [(fp.prefix, fp.origin_asn) for fp in fetched_prefixes]
             validations = await self.routinator_client.validate_prefixes_batch(batch_items)
             for v in validations:
                 rpki_map[(v.prefix, v.origin_asn)] = v.status
 
-            # Remove RPKI-only prefixes whose origin ASN isn't in the IRR set
             rpki_only_map = {
                 k: v for k, v in rpki_only_map.items()
-                if k[1] in irr_asns
+                if k[1] in scoped_asns
             }
         except RoutinatorUnavailable:
             log.warning("Routinator unavailable; proceeding with IRR-only mode")

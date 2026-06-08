@@ -79,7 +79,7 @@ class SyncRunner:
                     max_prefix_length_v6=asn_row.get("max_prefix_length_v6", 48),
                 )
 
-                merged = await merger.merge(fetch_result.prefixes)
+                merged = await merger.merge(fetch_result.prefixes, as_set_member_asns=fetch_result.as_set_member_asns)
                 valid = merger.get_valid(merged)
                 dropped = merger.get_dropped(merged)
 
