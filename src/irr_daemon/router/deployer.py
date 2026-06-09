@@ -87,7 +87,7 @@ class RouterDeployer:
             if driver:
                 await driver.open()
                 if platform == "iosxr":
-                    result = await driver.send_config(config_text)
+                    result = await driver.send_configs(config_text.splitlines())
                     if result.failed:
                         raise RuntimeError(result.result)
                     commit_result = await driver.send_command("commit")
