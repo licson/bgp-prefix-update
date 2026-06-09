@@ -116,8 +116,8 @@ class RouterDeployer:
                         driver.channel.send_return()
                     driver.channel.write(channel_input="\x04")
                     driver.channel.send_return()
-                    # Read until we return to a normal prompt
-                    _ = await driver.channel.read()
+                    # Wait for router to return to config mode prompt
+                    _ = await driver.channel._read_until_prompt()
                     commit_result = await driver.send_command("commit and-quit")
                     diff = commit_result.result
                 elif platform == "eos":
