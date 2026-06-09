@@ -3,7 +3,8 @@ import { useState, useRef, useEffect } from 'react'
 import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
-  Paper, Typography, Chip, IconButton, CircularProgress, Alert, LinearProgress
+  Paper, Typography, Chip, IconButton, CircularProgress, Alert, LinearProgress,
+  Select, MenuItem, FormControl, InputLabel
 } from '@mui/material'
 import { Delete, Add, PlayArrow, ToggleOn, ToggleOff, Visibility } from '@mui/icons-material'
 import api from '../api/client'
@@ -15,7 +16,7 @@ export default function RouterManagement() {
   const queryClient = useQueryClient()
   const enqueue = useNotificationStore((s) => s.enqueue)
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState({ name: '', hostname: '', platform: 'junos', port: 22, dry_run: true })
+  const [form, setForm] = useState({ name: '', hostname: '', platform: 'iosxr', port: 22, dry_run: true })
   const [activeTask, setActiveTask] = useState<{ id: number; routerId: number } | null>(null)
   const [taskProgress, setTaskProgress] = useState<{ progress: number; message: string; status: string } | null>(null)
   const [previewRouter, setPreviewRouter] = useState<{ id: number; name: string } | null>(null)
@@ -208,8 +209,19 @@ export default function RouterManagement() {
             onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <TextField fullWidth label="Hostname" margin="dense"
             onChange={(e) => setForm({ ...form, hostname: e.target.value })} />
-          <TextField fullWidth label="Platform" margin="dense" defaultValue="junos"
-            onChange={(e) => setForm({ ...form, platform: e.target.value })} />
+          <FormControl fullWidth margin="dense">
+            <InputLabel id="platform-label">Platform</InputLabel>
+            <Select
+              labelId="platform-label"
+              label="Platform"
+              value={form.platform}
+              onChange={(e) => setForm({ ...form, platform: e.target.value })}
+            >
+              <MenuItem value="iosxr">Cisco IOS XR</MenuItem>
+              <MenuItem value="junos">Juniper Junos</MenuItem>
+              <MenuItem value="eos">Arista EOS</MenuItem>
+            </Select>
+          </FormControl>
           <TextField fullWidth label="Port" type="number" margin="dense" defaultValue={22}
             onChange={(e) => setForm({ ...form, port: parseInt(e.target.value) || 22 })} />
         </DialogContent>

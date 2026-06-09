@@ -3,9 +3,10 @@ import { useState } from 'react'
 import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
-  Paper, Typography, IconButton, CircularProgress, Alert
+  Paper, Typography, IconButton, CircularProgress, Alert,
+  Select, MenuItem, FormControl, InputLabel
 } from '@mui/material'
-import { Delete, Add } from '@mui/icons-material'
+import { Delete, Add, Key } from '@mui/icons-material'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
 
@@ -14,6 +15,10 @@ export default function Users() {
   const enqueue = useNotificationStore((s) => s.enqueue)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ username: '', password: '', role: 'viewer' })
+
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
+  const [passwordUserId, setPasswordUserId] = useState<number | null>(null)
+  const [passwordForm, setPasswordForm] = useState({ password: '', confirm: '' })
 
   const { data: users = [], isLoading, isError, error } = useQuery({
     queryKey: ['users'],
@@ -40,6 +45,21 @@ export default function Users() {
     },
     onError: (err: any) => {
       enqueue(err?.response?.data?.detail || 'Failed to delete user', 'error')
+    },
+  })
+
+  const passwordMutation = useMutation({
+    mutationFn: ({ id, password }: { id: number; password: string }) =>
+      api.put(`/auth/users/${id}/password`, { password }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      setPasswordDialogOpen(false)
+      setPasswordForm({ password: '', confirm: '' })
+      setPasswordUserId(null)
+      enqueue('Password updated successfully', 'success')
+    },
+    onError: (err: any) => {
+      enqueue(err?.response?.data?.detail || 'Failed to update password', 'error')
     },
   })
 
@@ -82,6 +102,13 @@ export default function Users() {
                 <TableCell>{u.role}</TableCell>
                 <TableCell>{u.created_at ? new Date(u.created_at).toLocaleString() : '-'}</TableCell>
                 <TableCell>
+                  <IconButton
+                    color="primary"
+                    onClick={() => { setPasswordUserId(u.id); setPasswordDialogOpen(true) }}
+                    disabled={passwordMutation.isPending}
+                  >
+                    <Key />
+                  </IconButton>
                   <IconButton color="error" onClick={() => deleteMutation.mutate(u.id)} disabled={deleteMutation.isPending}>
                     <Delete />
                   </IconButton>
@@ -99,14 +126,70 @@ export default function Users() {
             onChange={(e) => setForm({ ...form, username: e.target.value })} />
           <TextField fullWidth label="Password" type="password" margin="dense"
             onChange={(e) => setForm({ ...form, password: e.target.value })} />
-          <TextField fullWidth label="Role" margin="dense" defaultValue="viewer"
-            helperText="admin, operator, or viewer"
-            onChange={(e) => setForm({ ...form, role: e.target.value })} />
+          <FormControl fullWidth margin="dense">
+            <InputLabel id="role-label">Role</InputLabel>
+            <Select
+              labelId="role-label"
+              label="Role"
+              value={form.role}
+              onChange={(e) => setForm({ ...form, role: e.target.value })}
+            >
+              <MenuItem value="admin">Admin</MenuItem>
+              <MenuItem value="operator">Operator</MenuItem>
+              <MenuItem value="viewer">Viewer</MenuItem>
+            </Select>
+          </FormControl>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setOpen(false)}>Cancel</Button>
           <Button variant="contained" onClick={() => createMutation.mutate()} disabled={createMutation.isPending}>
             Add
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={passwordDialogOpen} onClose={() => setPasswordDialogOpen(false)}>
+        <DialogTitle>Change Password</DialogTitle>
+        <DialogContent>
+          <TextField
+            fullWidth
+            label="New Password"
+            type="password"
+            margin="dense"
+            value={passwordForm.password}
+            onChange={(e) => setPasswordForm({ ...passwordForm, password: e.target.value })}
+          />
+          <TextField
+            fullWidth
+            label="Confirm Password"
+            type="password"
+            margin="dense"
+            value={passwordForm.confirm}
+            error={passwordForm.confirm !== '' && passwordForm.password !== passwordForm.confirm}
+            helperText={
+              passwordForm.confirm !== '' && passwordForm.password !== passwordForm.confirm
+                ? 'Passwords do not match'
+                : ''
+            }
+            onChange={(e) => setPasswordForm({ ...passwordForm, confirm: e.target.value })}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPasswordDialogOpen(false)}>Cancel</Button>
+          <Button
+            variant="contained"
+            disabled={
+              passwordMutation.isPending ||
+              !passwordForm.password ||
+              passwordForm.password !== passwordForm.confirm
+            }
+            onClick={() => {
+              if (passwordUserId !== null) {
+                passwordMutation.mutate({ id: passwordUserId, password: passwordForm.password })
+              }
+            }}
+          >
+            Update
           </Button>
         </DialogActions>
       </Dialog>

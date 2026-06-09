@@ -4,7 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import {
   Paper, Typography, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Chip, CircularProgress, Alert, Button,
-  Box, TablePagination, Divider, Grid,
+  Box, TablePagination, Grid,
 } from '@mui/material'
 import { ArrowBack } from '@mui/icons-material'
 import api from '../api/client'
@@ -110,31 +110,31 @@ export default function ASNDetail() {
         <Typography variant="h6" gutterBottom>Overview</Typography>
         <Grid container spacing={2}>
           <Grid xs={12} md={6}>
-            <Typography variant="body2" color="text.secondary">AS-SET</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>AS-SET</Typography>
             <Typography variant="body1">{asn?.as_set || '—'}</Typography>
           </Grid>
           <Grid xs={12} md={6}>
-            <Typography variant="body2" color="text.secondary">IRR Sources</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>IRR Sources</Typography>
             <Typography variant="body1">{asn?.irr_sources || 'all'}</Typography>
           </Grid>
           <Grid xs={12} md={6}>
-            <Typography variant="body2" color="text.secondary">Max Prefix Length V4</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Max Prefix Length V4</Typography>
             <Typography variant="body1">/{asn?.max_prefix_length_v4}</Typography>
           </Grid>
           <Grid xs={12} md={6}>
-            <Typography variant="body2" color="text.secondary">Max Prefix Length V6</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Max Prefix Length V6</Typography>
             <Typography variant="body1">/{asn?.max_prefix_length_v6}</Typography>
           </Grid>
           <Grid xs={12} md={6}>
-            <Typography variant="body2" color="text.secondary">Naming Format V4</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Naming Format V4</Typography>
             <Typography variant="body1">{asn?.naming_format_v4}</Typography>
           </Grid>
           <Grid xs={12} md={6}>
-            <Typography variant="body2" color="text.secondary">Naming Format V6</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Naming Format V6</Typography>
             <Typography variant="body1">{asn?.naming_format_v6}</Typography>
           </Grid>
           <Grid xs={12} md={6}>
-            <Typography variant="body2" color="text.secondary">Enabled</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Enabled</Typography>
             <Chip label={asn?.enabled ? 'Yes' : 'No'} color={asn?.enabled ? 'success' : 'default'} size="small" />
           </Grid>
         </Grid>
