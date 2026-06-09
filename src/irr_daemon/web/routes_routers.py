@@ -39,6 +39,43 @@ async def _run_force_update_bg(pool, task_id: int, router_id: int, triggered_by:
         await task_manager.fail_task(task_id, error_msg)
 
 
+async def _build_router_config(pool, router_id: int) -> str:
+    from irr_daemon.merge.aggregate import AggregatedPrefix
+    from irr_daemon.config.generator import ConfigGenerator
+
+    async with pool.acquire() as conn:
+        router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
+        if not router:
+            raise HTTPException(status_code=404, detail="Router not found")
+        asns = await conn.fetch("SELECT * FROM asns WHERE enabled = true")
+
+    if not asns:
+        return ""
+
+    all_prefixes = []
+    for asn_row in asns:
+        async with pool.acquire() as conn:
+            prefix_rows = await conn.fetch(
+                "SELECT * FROM prefixes WHERE asn_id = $1", asn_row["id"]
+            )
+        for pr in prefix_rows:
+            all_prefixes.append(AggregatedPrefix(
+                prefix=pr["prefix"],
+                origin_asn=pr["origin_asn"],
+                ip_version=pr["ip_version"],
+                irr_sources=set((pr["irr_sources"] or "").split(",")),
+            ))
+
+    generator = ConfigGenerator()
+    naming_format_v4 = asns[0].get("naming_format_v4", "AS%d-PO")
+    naming_format_v6 = asns[0].get("naming_format_v6", "AS%d-PO-v6")
+    return generator.generate(
+        router["platform"], 0, all_prefixes,
+        naming_format_v4=naming_format_v4,
+        naming_format_v6=naming_format_v6,
+    )
+
+
 def register_router_routes(app, pool, audit_logger):
     router = APIRouter(prefix="/api/routers", tags=["routers"])
     task_manager = TaskManager(pool)
@@ -97,34 +134,8 @@ def register_router_routes(app, pool, audit_logger):
 
     @router.get("/{router_id}/preview")
     async def get_config_preview(router_id: int, current_user: dict = Depends(get_current_user)):
-        from irr_daemon.merge.aggregate import AggregatedPrefix
-        from irr_daemon.config.generator import ConfigGenerator
-        async with pool.acquire() as conn:
-            router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
-            if not router:
-                raise HTTPException(status_code=404, detail="Router not found")
-            asns = await conn.fetch("SELECT * FROM asns WHERE enabled = true")
-
-        all_prefixes = []
-        for asn_row in asns:
-            async with pool.acquire() as conn:
-                prefix_rows = await conn.fetch(
-                    "SELECT * FROM prefixes WHERE asn_id = $1", asn_row["id"]
-                )
-            for pr in prefix_rows:
-                all_prefixes.append(AggregatedPrefix(
-                    prefix=pr["prefix"],
-                    origin_asn=pr["origin_asn"],
-                    ip_version=pr["ip_version"],
-                    irr_sources=set((pr["irr_sources"] or "").split(",")),
-                ))
-
-        generator = ConfigGenerator()
-        config_text = generator.generate(
-            router["platform"], 0, all_prefixes,
-            naming_format_v4=asns[0]["naming_format_v4"] if asns else "AS%d-PO",
-            naming_format_v6=asns[0]["naming_format_v6"] if asns else "AS%d-PO-v6",
-        )
+        config_text = await _build_router_config(pool, router_id)
+        await audit_logger.log(current_user["sub"], current_user["username"], "preview_config", "router", str(router_id), role=current_user.get("role"))
         return {"preview": config_text, "router_id": router_id}
 
     @router.post("/{router_id}/force-update")
@@ -133,6 +144,12 @@ def register_router_routes(app, pool, audit_logger):
             router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
             if not router:
                 raise HTTPException(status_code=404, detail="Router not found")
+
+        if router["dry_run"]:
+            raise HTTPException(
+                status_code=400,
+                detail="Router is in dry-run mode. Use GET /api/routers/{id}/preview to view the config preview.",
+            )
 
         task_id = await task_manager.create_task("force_update", triggered_by=current_user["username"])
         asyncio.create_task(_run_force_update_bg(pool, task_id, router_id, current_user["username"]))

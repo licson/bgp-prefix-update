@@ -5,10 +5,11 @@ import {
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
   Paper, Typography, Chip, IconButton, CircularProgress, Alert, LinearProgress
 } from '@mui/material'
-import { Delete, Add, PlayArrow, ToggleOn, ToggleOff } from '@mui/icons-material'
+import { Delete, Add, PlayArrow, ToggleOn, ToggleOff, Visibility } from '@mui/icons-material'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
 import { useAuthStore } from '../store/auth'
+import ConfigPreviewDialog from '../components/ConfigPreviewDialog'
 
 export default function RouterManagement() {
   const queryClient = useQueryClient()
@@ -17,6 +18,7 @@ export default function RouterManagement() {
   const [form, setForm] = useState({ name: '', hostname: '', platform: 'junos', port: 22, dry_run: true })
   const [activeTask, setActiveTask] = useState<{ id: number; routerId: number } | null>(null)
   const [taskProgress, setTaskProgress] = useState<{ progress: number; message: string; status: string } | null>(null)
+  const [previewRouter, setPreviewRouter] = useState<{ id: number; name: string } | null>(null)
   const eventSourceRef = useRef<EventSource | null>(null)
 
   const { data: routers = [], isLoading, isError, error } = useQuery({
@@ -173,13 +175,22 @@ export default function RouterManagement() {
                   )}
                 </TableCell>
                 <TableCell>
-                  <IconButton
-                    color="primary"
-                    onClick={() => forceUpdate.mutate(r.id)}
-                    disabled={!!activeTask || forceUpdate.isPending}
-                  >
-                    <PlayArrow />
-                  </IconButton>
+                  {r.dry_run ? (
+                    <IconButton
+                      color="info"
+                      onClick={() => setPreviewRouter({ id: r.id, name: r.name })}
+                    >
+                      <Visibility />
+                    </IconButton>
+                  ) : (
+                    <IconButton
+                      color="primary"
+                      onClick={() => forceUpdate.mutate(r.id)}
+                      disabled={!!activeTask || forceUpdate.isPending}
+                    >
+                      <PlayArrow />
+                    </IconButton>
+                  )}
                   <IconButton color="error" onClick={() => deleteMutation.mutate(r.id)} disabled={deleteMutation.isPending}>
                     <Delete />
                   </IconButton>
@@ -209,6 +220,13 @@ export default function RouterManagement() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <ConfigPreviewDialog
+        open={previewRouter !== null}
+        routerId={previewRouter?.id ?? null}
+        routerName={previewRouter?.name ?? ''}
+        onClose={() => setPreviewRouter(null)}
+      />
     </>
   )
 }

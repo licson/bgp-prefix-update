@@ -75,23 +75,6 @@ class RouterDeployer:
         log.info("Pushing config to router %d (%s) dry_run=%s", router_id, conn_info.hostname, dry_run)
 
         if dry_run:
-            if platform == "junos":
-                try:
-                    driver = await self._get_connection(platform, router_id, conn_info)
-                    if driver:
-                        await driver.open()
-                        await driver.send_command("configure")
-                        await driver.send_command("load merge terminal", strip_prompt=False)
-                        for line in config_text.splitlines():
-                            await driver.send_command(line, strip_prompt=False)
-                        await driver.send_command("", strip_prompt=False)
-                        await driver.send_command("\x04", strip_prompt=False)
-                        diff_result = await driver.send_command("show | compare")
-                        await driver.send_command("rollback 0")
-                        await driver.close()
-                        return PushResult(router_id=router_id, success=True, dry_run=True, diff=diff_result.result)
-                except Exception as e:
-                    return PushResult(router_id=router_id, success=False, dry_run=True, error=str(e))
             return PushResult(
                 router_id=router_id,
                 success=True,

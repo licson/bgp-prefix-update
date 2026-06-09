@@ -327,21 +327,41 @@ class SyncRunner:
             return {"error": "Router not found"}
 
         all_prefixes: List[AggregatedPrefix] = []
-        for asn_row in asns:
-            async with self.pool.acquire() as conn:
-                prefix_rows = await conn.fetch(
-                    "SELECT * FROM prefixes WHERE asn_id = $1", asn_row["id"]
-                )
-            for pr in prefix_rows:
+        if asns:
+            asn_ids = [a["id"] for a in asns]
+            batch_prefixes = await self.pool.fetch(
+                "SELECT * FROM prefixes WHERE asn_id = ANY($1)", asn_ids
+            )
+            for pr in batch_prefixes:
+                asn_id = pr["asn_id"]
+                asn_row = next((a for a in asns if a["id"] == asn_id), None)
+                irr_sources = set((pr["irr_sources"] or "").split(",")) if asn_row else set()
                 all_prefixes.append(AggregatedPrefix(
                     prefix=pr["prefix"],
                     origin_asn=pr["origin_asn"],
                     ip_version=pr["ip_version"],
-                    irr_sources=set((pr["irr_sources"] or "").split(",")),
+                    irr_sources=irr_sources,
                 ))
 
         platform = router["platform"]
-        config_text = self.config_generator.generate(platform, 0, all_prefixes)
+        naming_format_v4 = asns[0].get("naming_format_v4", "AS%d-PO") if asns else "AS%d-PO"
+        naming_format_v6 = asns[0].get("naming_format_v6", "AS%d-PO-v6") if asns else "AS%d-PO-v6"
+        config_text = self.config_generator.generate(
+            platform, 0, all_prefixes, naming_format_v4, naming_format_v6,
+        )
+
+        is_dry_run = not force and router["dry_run"]
+
+        if is_dry_run:
+            if progress_cb:
+                await progress_cb(1, 1, "Dry-run mode — config preview generated")
+            return {
+                "router_id": router_id,
+                "success": True,
+                "dry_run": True,
+                "diff": config_text,
+                "error": None,
+            }
 
         conn_info = None
         if self.vault_manager:
@@ -371,13 +391,12 @@ class SyncRunner:
         if not conn_info:
             return {"error": "No vault credentials for router"}
 
-        dry_run = False if force else router["dry_run"]
         result = await self.deployer.push_config(
             router_id=router["id"],
             config_text=config_text,
             platform=platform,
             conn_info=conn_info,
-            dry_run=dry_run,
+            dry_run=False,
         )
 
         async with self.pool.acquire() as conn:
