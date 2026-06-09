@@ -20,6 +20,7 @@ def _get_generator():
     global _generator
     if _generator is None:
         _generator = ConfigGenerator()
+    assert _generator is not None
     return _generator
 
 
