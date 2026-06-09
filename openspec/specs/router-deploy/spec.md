@@ -21,18 +21,22 @@ The system SHALL push generated prefix-list configs to routers via SSH using scr
 - **AND** display a dashboard notification for the failed router
 
 ### Requirement: Per-Router Dry-Run Mode
-The system SHALL support a per-router dry-run toggle. When enabled, the router SHALL receive the config but not commit it, allowing operators to preview the result.
+
+The system SHALL support a per-router dry-run toggle. When enabled, the system SHALL NOT establish any SSH connection to the router; instead, it SHALL return the generated config text as a preview, allowing operators to review what would be pushed.
 
 #### Scenario: Dry-run mode enabled on a router
+
 - **WHEN** router-1 has dry-run mode set to true
-- **THEN** the system SHALL push the generated config to router-1
-- **AND** load the config without committing
-- **AND** capture the diff of what would change
-- **AND** display the diff in the dashboard
+- **THEN** the system SHALL NOT establish any SSH connection to router-1
+- **AND** the system SHALL return the generated config text directly as the "diff"
+- **AND** the system SHALL NOT require vault credentials for dry-run routers
+- **AND** the dashboard SHALL display a "Preview Config" action instead of "Force Update"
 
 #### Scenario: Toggle dry-run mode off
+
 - **WHEN** an operator disables dry-run mode on router-1
-- **THEN** the next push cycle SHALL load and commit the config on router-1
+- **THEN** subsequent push cycles SHALL establish SSH connections to router-1
+- **AND** load and commit the generated config
 
 ### Requirement: Force-Update Recovery
 The system SHALL allow operators to trigger a force-update on a specific router to re-push the full config, recovering from incomplete or failed pushes. The force-update SHALL execute as an async background task with real-time progress feedback.
