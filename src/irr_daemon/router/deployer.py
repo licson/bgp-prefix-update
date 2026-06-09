@@ -133,7 +133,7 @@ class RouterDeployer:
                     await asyncio.sleep(3)
                     diff = (await driver.channel.read()).decode()
                 elif platform == "eos":
-                    result = await driver.send_configs(config_text.splitlines())
+                    result = await driver.send_configs(config_text.splitlines(), eager=True)
                     if result.failed:
                         raise RuntimeError(result.result)
                     commit_result = await driver.send_command("write memory")
