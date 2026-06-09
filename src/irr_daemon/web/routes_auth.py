@@ -63,6 +63,23 @@ def register_auth_routes(app, pool, audit_logger):
             await audit_logger.log(current_user["sub"], current_user["username"], "create_user", "user", str(row["id"]), role=current_user.get("role"))
             return dict(row)
 
+    class ChangePasswordRequest(BaseModel):
+        password: str
+
+    @router.put("/users/{user_id}/password")
+    async def change_password(user_id: int, req: ChangePasswordRequest, current_user: dict = Depends(require_role("admin"))):
+        async with pool.acquire() as conn:
+            user_row = await conn.fetchrow("SELECT id FROM users WHERE id = $1", user_id)
+            if not user_row:
+                raise HTTPException(status_code=404, detail="User not found")
+            pwd_hash = hash_password(req.password)
+            await conn.execute(
+                "UPDATE users SET password_hash = $1, updated_at = $2 WHERE id = $3",
+                pwd_hash, datetime.utcnow(), user_id,
+            )
+            await audit_logger.log(current_user["sub"], current_user["username"], "change_password", "user", str(user_id), role=current_user.get("role"))
+            return {"updated": user_id}
+
     @router.delete("/users/{user_id}")
     async def delete_user(user_id: int, current_user: dict = Depends(require_role("admin"))):
         async with pool.acquire() as conn:
