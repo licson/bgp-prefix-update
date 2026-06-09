@@ -48,13 +48,13 @@ export default function ConfigPreviewDialog({
             Failed to load config preview: {(error as any)?.response?.data?.detail || 'Unknown error'}
           </Alert>
         )}
-        {data && !data.preview && (
+        {data && !data.preview?.trim() && (
           <Alert severity="info">
             No prefixes configured — config is empty.
           </Alert>
         )}
-        {data?.preview && (
-          <VirtualizedCodeBlock code={data.preview} maxHeight={600} />
+        {data?.preview?.trim() && (
+          <VirtualizedCodeBlock code={data.preview} maxHeight={600} isDryRun />
         )}
       </DialogContent>
     </Dialog>

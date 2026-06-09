@@ -12,6 +12,16 @@ from irr_daemon.config import settings
 
 log = logging.getLogger(__name__)
 
+_generator: Optional['ConfigGenerator'] = None
+
+
+def _get_generator():
+    from irr_daemon.config.generator import ConfigGenerator
+    global _generator
+    if _generator is None:
+        _generator = ConfigGenerator()
+    return _generator
+
 
 def _make_progress_cb(task_manager: TaskManager, task_id: int):
     async def cb(current: int, total: int, message: str):
@@ -41,7 +51,6 @@ async def _run_force_update_bg(pool, task_id: int, router_id: int, triggered_by:
 
 async def _build_router_config(pool, router_id: int) -> str:
     from irr_daemon.merge.aggregate import AggregatedPrefix
-    from irr_daemon.config.generator import ConfigGenerator
 
     async with pool.acquire() as conn:
         router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
@@ -52,21 +61,24 @@ async def _build_router_config(pool, router_id: int) -> str:
     if not asns:
         return ""
 
+    asn_ids = [a["id"] for a in asns]
+    async with pool.acquire() as conn:
+        batch_prefixes = await conn.fetch(
+            "SELECT * FROM prefixes WHERE asn_id = ANY($1::int[])", asn_ids
+        )
     all_prefixes = []
-    for asn_row in asns:
-        async with pool.acquire() as conn:
-            prefix_rows = await conn.fetch(
-                "SELECT * FROM prefixes WHERE asn_id = $1", asn_row["id"]
-            )
-        for pr in prefix_rows:
-            all_prefixes.append(AggregatedPrefix(
-                prefix=pr["prefix"],
-                origin_asn=pr["origin_asn"],
-                ip_version=pr["ip_version"],
-                irr_sources=set((pr["irr_sources"] or "").split(",")),
-            ))
+    for pr in batch_prefixes:
+        asn_id = pr["asn_id"]
+        asn_row = next((a for a in asns if a["id"] == asn_id), None)
+        irr_sources = set((pr["irr_sources"] or "").split(",")) if asn_row else set()
+        all_prefixes.append(AggregatedPrefix(
+            prefix=pr["prefix"],
+            origin_asn=pr["origin_asn"],
+            ip_version=pr["ip_version"],
+            irr_sources=irr_sources,
+        ))
 
-    generator = ConfigGenerator()
+    generator = _get_generator()
     naming_format_v4 = asns[0].get("naming_format_v4", "AS%d-PO")
     naming_format_v6 = asns[0].get("naming_format_v6", "AS%d-PO-v6")
     return generator.generate(

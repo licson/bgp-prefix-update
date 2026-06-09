@@ -9,14 +9,16 @@ interface VirtualizedCodeBlockProps {
   code: string
   maxHeight?: number
   showLineCount?: boolean
+  isDryRun?: boolean
 }
 
 export default function VirtualizedCodeBlock({
   code,
   maxHeight = 500,
   showLineCount = true,
+  isDryRun = true,
 }: VirtualizedCodeBlockProps) {
-  const lines = code.split('\n')
+  const lines = code ? code.split('\n') : []
   const parentRef = useRef<HTMLDivElement>(null)
   const [snackbarOpen, setSnackbarOpen] = useState(false)
   const [snackbarMessage, setSnackbarMessage] = useState('')
@@ -30,20 +32,8 @@ export default function VirtualizedCodeBlock({
 
   const handleCopy = async () => {
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(code)
-        setSnackbarMessage('Copied to clipboard')
-      } else {
-        const textarea = document.createElement('textarea')
-        textarea.value = code
-        textarea.style.position = 'fixed'
-        textarea.style.opacity = '0'
-        document.body.appendChild(textarea)
-        textarea.select()
-        document.execCommand('copy')
-        document.body.removeChild(textarea)
-        setSnackbarMessage('Copied to clipboard')
-      }
+      await navigator.clipboard.writeText(code)
+      setSnackbarMessage('Copied to clipboard')
     } catch {
       setSnackbarMessage('Failed to copy to clipboard')
     }
@@ -73,7 +63,9 @@ export default function VirtualizedCodeBlock({
               {lines.length.toLocaleString()} lines
             </Typography>
           )}
-          <Chip label="dry-run / NOT committed" size="small" color="warning" variant="outlined" />
+          {isDryRun && (
+            <Chip label="dry-run / NOT committed" size="small" color="warning" variant="outlined" />
+          )}
         </Box>
         <Tooltip title="Copy to clipboard">
           <IconButton size="small" onClick={handleCopy}>
@@ -98,7 +90,7 @@ export default function VirtualizedCodeBlock({
         }}
         component="div"
       >
-        <Box sx={{ position: 'relative', height: `${virtualizer.getTotalSize()}px` }}>
+        <Box sx={{ position: 'relative', height: `${virtualizer.getTotalSize()}px`, minWidth: '100%' }}>
           {virtualizer.getVirtualItems().map((virtualItem) => (
             <Box
               key={virtualItem.key}
@@ -106,7 +98,6 @@ export default function VirtualizedCodeBlock({
                 position: 'absolute',
                 top: 0,
                 left: 0,
-                width: '100%',
                 height: `${virtualItem.size}px`,
                 transform: `translateY(${virtualItem.start}px)`,
               }}
