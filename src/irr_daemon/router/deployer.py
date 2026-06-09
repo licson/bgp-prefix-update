@@ -48,6 +48,18 @@ class RouterDeployer:
             scrapli_platform = PLATFORM_MAP.get(platform)
             if not scrapli_platform:
                 raise ValueError(f"Unsupported platform: {platform}")
+
+            extra = {}
+            if platform == "junos":
+                async def _junos_on_open(conn):
+                    # Root login drops into FreeBSD shell; send 'cli' to enter Junos CLI
+                    await conn.channel.send_input(channel_input="cli")
+                    await conn.acquire_priv(desired_priv=conn.default_desired_privilege_level)
+                    await conn.send_command(command="set cli screen-length 0")
+                    await conn.send_command(command="set cli screen-width 511")
+                    await conn.send_command(command="set cli complete-on-space off")
+                extra["on_open"] = _junos_on_open
+
             driver = AsyncScrapli(
                 platform=scrapli_platform,
                 host=conn_info.hostname,
@@ -58,6 +70,7 @@ class RouterDeployer:
                 timeout_socket=10,
                 timeout_transport=10,
                 timeout_ops=30,
+                **extra,
             )
             return driver
         except ImportError:
