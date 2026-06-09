@@ -41,6 +41,8 @@ def test_iosxr_generation(generator, sample_prefixes):
     # Last entry must NOT have a trailing comma
     assert "24,\nend-prefix-set" not in result
     assert "48,\nend-prefix-set" not in result
+    # No ! separators (IOS XR doesn't accept them in config mode)
+    assert "!\n" not in result
 
 
 def test_junos_generation(generator, sample_prefixes):
