@@ -87,9 +87,9 @@ class RouterDeployer:
             if driver:
                 await driver.open()
                 if platform == "iosxr":
-                    result = await driver.send_configs(config_text.splitlines())
-                    if result.failed:
-                        raise RuntimeError(result.result)
+                    await driver.send_command("configure terminal")
+                    for line in config_text.splitlines():
+                        await driver.send_command(line)
                     commit_result = await driver.send_command("commit")
                     diff = commit_result.result
                 elif platform == "junos":
