@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import Optional, List, Dict, Any
 from dataclasses import dataclass
@@ -58,7 +59,15 @@ class RouterDeployer:
                     await conn.send_command(command="set cli screen-length 0")
                     await conn.send_command(command="set cli screen-width 511")
                     await conn.send_command(command="set cli complete-on-space off")
+
+                async def _junos_on_close(conn):
+                    # Just send exit; don't acquire_priv since we may have already
+                    # exited config mode via commit and-quit
+                    conn.channel.write(channel_input="exit")
+                    conn.channel.send_return()
+
                 extra["on_open"] = _junos_on_open
+                extra["on_close"] = _junos_on_close
 
             driver = AsyncScrapli(
                 platform=scrapli_platform,
@@ -114,12 +123,15 @@ class RouterDeployer:
                     for line in config_text.splitlines():
                         driver.channel.write(channel_input=line)
                         driver.channel.send_return()
+                        await asyncio.sleep(0.05)
                     driver.channel.write(channel_input="\x04")
                     driver.channel.send_return()
                     # Wait for router to return to config mode prompt
                     _ = await driver.channel._read_until_prompt()
-                    commit_result = await driver.send_command("commit and-quit")
-                    diff = commit_result.result
+                    driver.channel.write(channel_input="commit and-quit")
+                    driver.channel.send_return()
+                    await asyncio.sleep(3)
+                    diff = await driver.channel.read()
                 elif platform == "eos":
                     result = await driver.send_configs(config_text.splitlines())
                     if result.failed:
