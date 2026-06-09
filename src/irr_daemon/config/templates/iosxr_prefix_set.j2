@@ -1,15 +1,15 @@
-{% if prefixes_v4 %}
+{% if has_v4 %}
 prefix-set {{ name }}
-{% for prefix in prefixes_v4 %}
-  {{ prefix.prefix }}
+{% for line in v4_lines %}
+{{ line }}
 {% endfor %}
 end-prefix-set
 !
 {% endif %}
-{% if prefixes_v6 %}
+{% if has_v6 %}
 prefix-set {{ name_v6 }}
-{% for prefix in prefixes_v6 %}
-  {{ prefix.prefix }}
+{% for line in v6_lines %}
+{{ line }}
 {% endfor %}
 end-prefix-set
 !

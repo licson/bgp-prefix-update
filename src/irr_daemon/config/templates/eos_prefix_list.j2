@@ -1,13 +1,15 @@
+{% if has_v4 or has_v6 %}
 !
-{% if prefixes_v4 %}
-{% for prefix in prefixes_v4 %}
-ip prefix-list {{ name }} seq {{ 5 + loop.index0 * 5 }} permit {{ prefix.prefix }}
+{% if has_v4 %}
+{% for line in v4_lines %}
+{{ line }}
 {% endfor %}
 !
 {% endif %}
-{% if prefixes_v6 %}
-{% for prefix in prefixes_v6 %}
-ipv6 prefix-list {{ name_v6 }} seq {{ 5 + loop.index0 * 5 }} permit {{ prefix.prefix }}
+{% if has_v6 %}
+{% for line in v6_lines %}
+{{ line }}
 {% endfor %}
 !
+{% endif %}
 {% endif %}

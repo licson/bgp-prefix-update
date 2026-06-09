@@ -52,6 +52,7 @@ async def _run_force_update_bg(pool, task_id: int, router_id: int, triggered_by:
 
 async def _build_router_config(pool, router_id: int) -> str:
     from irr_daemon.merge.aggregate import AggregatedPrefix
+    from irr_daemon.config.generator import AsnConfig
 
     async with pool.acquire() as conn:
         router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
@@ -67,25 +68,35 @@ async def _build_router_config(pool, router_id: int) -> str:
         batch_prefixes = await conn.fetch(
             "SELECT * FROM prefixes WHERE asn_id = ANY($1::int[])", asn_ids
         )
-    all_prefixes = []
+    prefixes_by_asn: dict = {}
     for pr in batch_prefixes:
         asn_id = pr["asn_id"]
         asn_row = next((a for a in asns if a["id"] == asn_id), None)
         irr_sources = set((pr["irr_sources"] or "").split(",")) if asn_row else set()
-        all_prefixes.append(AggregatedPrefix(
+        real_asn = asn_row["asn"] if asn_row else 0
+        if real_asn not in prefixes_by_asn:
+            prefixes_by_asn[real_asn] = []
+        prefixes_by_asn[real_asn].append(AggregatedPrefix(
             prefix=pr["prefix"],
             origin_asn=pr["origin_asn"],
             ip_version=pr["ip_version"],
             irr_sources=irr_sources,
         ))
 
+    asn_configs = [
+        AsnConfig(
+            asn=a["asn"],
+            naming_format_v4=a.get("naming_format_v4", "AS%d-PO"),
+            naming_format_v6=a.get("naming_format_v6", "AS%d-PO-v6"),
+            max_prefix_length_v4=a.get("max_prefix_length_v4", 24),
+            max_prefix_length_v6=a.get("max_prefix_length_v6", 48),
+        )
+        for a in asns
+    ]
+
     generator = _get_generator()
-    naming_format_v4 = asns[0].get("naming_format_v4", "AS%d-PO")
-    naming_format_v6 = asns[0].get("naming_format_v6", "AS%d-PO-v6")
     return generator.generate(
-        router["platform"], 0, all_prefixes,
-        naming_format_v4=naming_format_v4,
-        naming_format_v6=naming_format_v6,
+        router["platform"], asn_configs, prefixes_by_asn
     )
 
 

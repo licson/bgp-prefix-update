@@ -1,18 +1,42 @@
-{% if prefixes_v4 or prefixes_v6 %}
+{% if has_v4 %}
 policy-options {
-{% if prefixes_v4 %}
-    prefix-list {{ name }} {
-{% for prefix in prefixes_v4 %}
-        {{ prefix.prefix }};
+    replace: policy-statement {{ name }} {
+        term prefixes {
+            from {
+{% for item in v4_items %}
+                route-filter {{ item.prefix }} {{ item.match }};
 {% endfor %}
+            }
+            then next policy;
+        }
+        then reject;
     }
+}
+{% else %}
+policy-options {
+    replace: policy-statement {{ name }} {
+        then reject;
+    }
+}
 {% endif %}
-{% if prefixes_v6 %}
-    prefix-list {{ name_v6 }} {
-{% for prefix in prefixes_v6 %}
-        {{ prefix.prefix }};
+{% if has_v6 %}
+policy-options {
+    replace: policy-statement {{ name_v6 }} {
+        term prefixes {
+            from {
+{% for item in v6_items %}
+                route-filter {{ item.prefix }} {{ item.match }};
 {% endfor %}
+            }
+            then next policy;
+        }
+        then reject;
     }
-{% endif %}
+}
+{% else %}
+policy-options {
+    replace: policy-statement {{ name_v6 }} {
+        then reject;
+    }
 }
 {% endif %}
