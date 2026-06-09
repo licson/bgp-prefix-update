@@ -76,8 +76,15 @@ class ConfigGenerator:
         for idx, p in enumerate(prefixes):
             prefix_len = _prefix_length(p.prefix)
             seq = 5 + idx * 5
-            family = "ipv6" if is_v6 else "ip"
-            line = f"{family} prefix-list {name} seq {seq} permit {p.prefix}"
+            if is_v6:
+                # Arista EOS IPv6 uses block format:
+                #   ipv6 prefix-list NAME
+                #       seq 10 permit PREFIX
+                if idx == 0:
+                    lines.append(f"ipv6 prefix-list {name}")
+                line = f"    seq {seq} permit {p.prefix}"
+            else:
+                line = f"ip prefix-list {name} seq {seq} permit {p.prefix}"
             if prefix_len < max_len:
                 line += f" le {max_len}"
             lines.append(line)

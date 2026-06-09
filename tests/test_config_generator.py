@@ -56,9 +56,12 @@ def test_junos_generation(generator, sample_prefixes):
 def test_eos_generation(generator, sample_prefixes):
     asn_configs, prefixes_by_asn = _make_data(sample_prefixes)
     result = generator.generate("eos", asn_configs, prefixes_by_asn)
+    # IPv4: single-line format
     assert "ip prefix-list AS65530-PO seq 5 permit 10.0.0.0/8 le 24" in result
     assert "ip prefix-list AS65530-PO seq 10 permit 192.168.0.0/24" in result
-    assert "ipv6 prefix-list AS65530-PO-v6 seq 5 permit 2001:db8::/32 le 48" in result
+    # IPv6: block format with header line + indented entries
+    assert "ipv6 prefix-list AS65530-PO-v6" in result
+    assert "    seq 5 permit 2001:db8::/32 le 48" in result
 
 
 def test_custom_naming_format(generator, sample_prefixes):
