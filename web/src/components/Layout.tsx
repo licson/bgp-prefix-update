@@ -10,6 +10,7 @@ import {
   History, People, Logout, Notifications
 } from '@mui/icons-material'
 import NotificationPanel from './NotificationPanel'
+import { useTaskStore } from '../store/tasks'
 
 const drawerWidth = 240
 
@@ -27,6 +28,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { username, role, logout } = useAuthStore()
+  const activeTaskCount = Object.keys(useTaskStore((s) => s.activeTasks)).length
   const [notifAnchor, setNotifAnchor] = useState<HTMLElement | null>(null)
 
   const handleLogout = () => {
@@ -50,7 +52,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             IRR/RPKI Router Sync
           </Typography>
           <IconButton color="inherit" onClick={handleNotifOpen}>
-            <Badge badgeContent={0} color="error">
+            <Badge badgeContent={activeTaskCount} color="error">
               <Notifications />
             </Badge>
           </IconButton>

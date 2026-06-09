@@ -2,15 +2,18 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import {
   Paper, Typography, Table, TableBody, TableCell, TableContainer,
-  TableHead, TableRow, Button, TextField, Box, Chip, CircularProgress, Alert
+  TableHead, TableRow, Button, TextField, Box, Chip, CircularProgress, Alert, LinearProgress
 } from '@mui/material'
 import { Sync } from '@mui/icons-material'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
+import { useTaskStore } from '../store/tasks'
 
 export default function Exclusions() {
   const queryClient = useQueryClient()
   const enqueue = useNotificationStore((s) => s.enqueue)
+  const activeTasks = useTaskStore((s) => s.activeTasks)
+  const subscribe = useTaskStore((s) => s.subscribe)
   const [prefix, setPrefix] = useState('')
 
   const { data: exclusions = [], isLoading: exclLoading, isError: exclError, error: exclErr } = useQuery({
@@ -50,13 +53,16 @@ export default function Exclusions() {
     mutationFn: () => api.post('/bogons/sync'),
     onSuccess: (response: any) => {
       const taskId = response.data.task_id
-      enqueue(`Bogon sync started (task ${taskId})`, 'info')
+      subscribe(taskId, 'bogon_sync')
+      enqueue('Bogon sync started', 'info')
       queryClient.invalidateQueries({ queryKey: ['bogons'] })
     },
     onError: (err: any) => {
       enqueue(err?.response?.data?.detail || 'Bogon sync failed', 'error')
     },
   })
+
+  const bogonSyncTask = Object.values(activeTasks).find((t) => t.type === 'bogon_sync')
 
   if (exclLoading || bogonLoading) {
     return (
@@ -80,6 +86,14 @@ export default function Exclusions() {
 
       <Paper sx={{ p: 2, mb: 2 }}>
         <Typography variant="subtitle1" gutterBottom>Bogon Prefix Status</Typography>
+        {bogonSyncTask && (
+          <Box sx={{ mb: 1 }}>
+            <LinearProgress variant="determinate" value={bogonSyncTask.progress} sx={{ my: 0.5, height: 6, borderRadius: 1 }} />
+            <Typography variant="caption" color="text.secondary">
+              {bogonSyncTask.message || 'Syncing...'} ({bogonSyncTask.progress}%)
+            </Typography>
+          </Box>
+        )}
         <Typography variant="body2">
           Count: {bogonStatus?.count ?? '-'} | Last Sync: {bogonStatus?.last_sync ? new Date(bogonStatus.last_sync).toLocaleString() : 'Never'}
         </Typography>
@@ -88,7 +102,7 @@ export default function Exclusions() {
           startIcon={<Sync />}
           sx={{ mt: 1 }}
           onClick={() => bogonSync.mutate()}
-          disabled={bogonSync.isPending}
+          disabled={!!bogonSyncTask || bogonSync.isPending}
         >
           Sync Bogons Now
         </Button>

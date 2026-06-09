@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from irr_daemon.web.auth import get_current_user, require_role
-from irr_daemon.web.tasks import TaskManager
+from irr_daemon.web.tasks import get_task_manager
 from irr_daemon.sync_runner import SyncRunner
 from irr_daemon.config import settings
 
@@ -24,15 +24,15 @@ def _get_generator():
     return _generator
 
 
-def _make_progress_cb(task_manager: TaskManager, task_id: int):
-    async def cb(current: int, total: int, message: str):
+def _make_progress_cb(task_manager, task_id: int):
+    async def cb(current: int, total: int, message: str, step: Optional[str] = None):
         progress = int((current / total) * 100) if total > 0 else 0
-        await task_manager.update_progress(task_id, progress, message)
+        await task_manager.update_progress(task_id, progress, message, step=step)
     return cb
 
 
 async def _run_force_update_bg(pool, task_id: int, router_id: int, triggered_by: str):
-    task_manager = TaskManager(pool)
+    task_manager = get_task_manager(pool)
     await task_manager.start_task(task_id)
     from irr_daemon.vault.manager import VaultManager
     vault_key = settings.effective_vault_key
@@ -102,7 +102,7 @@ async def _build_router_config(pool, router_id: int) -> str:
 
 def register_router_routes(app, pool, audit_logger):
     router = APIRouter(prefix="/api/routers", tags=["routers"])
-    task_manager = TaskManager(pool)
+    task_manager = get_task_manager(pool)
 
     class RouterCreate(BaseModel):
         name: str

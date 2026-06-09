@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime
 from typing import List, Optional
@@ -7,7 +8,7 @@ from irr_daemon.rpki.client import RoutinatorClient
 from irr_daemon.merge.merger import PrefixMerger, MergedPrefix
 from irr_daemon.merge.aggregate import aggregate_prefixes, AggregatedPrefix
 from irr_daemon.config.generator import ConfigGenerator, AsnConfig
-from irr_daemon.router.deployer import RouterDeployer, RouterConnection
+from irr_daemon.router.deployer import RouterDeployer, RouterConnection, PushResult
 from irr_daemon.web.notifications import NotificationService
 from irr_daemon.vault.manager import VaultManager, VaultError
 
@@ -56,8 +57,9 @@ class SyncRunner:
         total_asns = len(asns)
 
         for idx, asn_row in enumerate(asns, start=1):
+            asn_number = asn_row.get("asn", "?")
             if progress_cb:
-                await progress_cb(idx, total_asns, f"Processing ASN {idx}/{total_asns}")
+                await progress_cb(idx, total_asns, f"Fetching ASN {asn_number} ({idx}/{total_asns})", step="fetching")
             try:
                 asn = asn_row["asn"]
                 as_set = asn_row["as_set"]
@@ -202,9 +204,11 @@ class SyncRunner:
 
         router_configs = []
         total_routers = len(routers)
+        composite_total = total_routers * 2
         for idx, router in enumerate(routers, start=1):
+            router_name = router.get("name", f"router-{router['id']}")
             if progress_cb:
-                await progress_cb(idx, total_routers, f"Preparing router {idx}/{total_routers}")
+                await progress_cb(idx, composite_total, f"Connecting to {router_name} ({idx}/{total_routers})", step="connecting")
             try:
                 prefixes_by_asn: dict = {}
                 asn_configs = []
@@ -235,6 +239,9 @@ class SyncRunner:
                             max_prefix_length_v4=a.get("max_prefix_length_v4", 24),
                             max_prefix_length_v6=a.get("max_prefix_length_v6", 48),
                         ))
+
+                if progress_cb:
+                    await progress_cb(idx, composite_total, f"Generating config for {router_name} ({idx}/{total_routers})", step="generating")
 
                 platform = router["platform"]
                 config_text = self.config_generator.generate(
@@ -284,10 +291,41 @@ class SyncRunner:
                 log.error("Error preparing router %s: %s", router.get("name", "unknown"), e)
                 results["errors"].append(f"Router {router.get('name', 'unknown')}: {e}")
 
-        # Push to routers concurrently
-        if progress_cb:
-            await progress_cb(total_routers, total_routers, "Pushing to routers...")
-        push_results = await self.deployer.push_to_routers(router_configs)
+        # Push to routers concurrently with per-completion progress
+        if progress_cb and router_configs:
+            await progress_cb(total_routers, composite_total, f"Pushing to {len(router_configs)} routers...", step="pushing")
+
+        push_tasks = [
+            asyncio.create_task(self.deployer.push_config(
+                router_id=rc["router_id"],
+                config_text=rc["config_text"],
+                platform=rc["platform"],
+                conn_info=rc["conn_info"],
+                dry_run=rc.get("dry_run", False),
+            ))
+            for rc in router_configs
+        ]
+
+        pushed = 0
+        push_results = []
+        for coro in asyncio.as_completed(push_tasks):
+            try:
+                result = await coro
+            except Exception as e:
+                result = PushResult(router_id=0, success=False, dry_run=False, error=str(e))
+            pushed += 1
+            if isinstance(result, PushResult):
+                push_results.append(result)
+            else:
+                push_results.append(PushResult(router_id=0, success=False, dry_run=False, error=str(result)))
+            if progress_cb:
+                await progress_cb(total_routers + pushed, composite_total,
+                                  f"Pushed {pushed}/{len(router_configs)} routers", step="pushing")
+
+        if progress_cb and push_results:
+            await progress_cb(composite_total, composite_total,
+                              f"Push complete: {sum(1 for p in push_results if p.success)} succeeded, "
+                              f"{sum(1 for p in push_results if not p.success)} failed")
 
         for pr in push_results:
             results["routers_pushed"] += 1

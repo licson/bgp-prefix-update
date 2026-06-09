@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, useRef, useEffect } from 'react'
+import { useState } from 'react'
 import {
   Paper, Typography, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Button, TextField, Box, Chip, LinearProgress,
@@ -8,16 +8,19 @@ import {
 import { PlayArrow } from '@mui/icons-material'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
-import { useAuthStore } from '../store/auth'
+import { useTaskStore } from '../store/tasks'
 
 export default function Schedule() {
   const queryClient = useQueryClient()
   const enqueue = useNotificationStore((s) => s.enqueue)
+  const activeTasks = useTaskStore((s) => s.activeTasks)
+  const subscribe = useTaskStore((s) => s.subscribe)
   const [cronFetch, setCronFetch] = useState('0 */6 * * *')
   const [cronPush, setCronPush] = useState('0 */12 * * *')
-  const [activeTask, setActiveTask] = useState<{ id: number; type: string } | null>(null)
-  const [taskProgress, setTaskProgress] = useState<{ progress: number; message: string; status: string } | null>(null)
-  const eventSourceRef = useRef<EventSource | null>(null)
+
+  const hasRunning = Object.values(activeTasks).some(
+    (t) => (t.type === 'fetch' || t.type === 'push') && t.status !== 'succeeded' && t.status !== 'failed'
+  )
 
   const { data: schedules = [], isLoading, isError, error } = useQuery({
     queryKey: ['schedule'],
@@ -27,7 +30,7 @@ export default function Schedule() {
   const { data: recentTasks = [] } = useQuery({
     queryKey: ['tasks'],
     queryFn: () => api.get('/tasks?task_type=fetch&limit=5').then((r) => r.data),
-    refetchInterval: activeTask ? 3000 : false,
+    refetchInterval: hasRunning ? 3000 : false,
   })
 
   const updateMutation = useMutation({
@@ -43,9 +46,9 @@ export default function Schedule() {
     mutationFn: () => api.post('/schedule/trigger-fetch'),
     onSuccess: (response: any) => {
       const taskId = response.data.task_id
-      setActiveTask({ id: taskId, type: 'fetch' })
+      subscribe(taskId, 'fetch')
       enqueue('Fetch cycle started', 'info')
-      openEventSource(taskId)
+      queryClient.invalidateQueries({ queryKey: ['tasks'] })
     },
     onError: (err: any) => {
       const msg = err?.response?.data?.detail || 'Fetch cycle failed to start'
@@ -57,57 +60,15 @@ export default function Schedule() {
     mutationFn: () => api.post('/schedule/trigger-push'),
     onSuccess: (response: any) => {
       const taskId = response.data.task_id
-      setActiveTask({ id: taskId, type: 'push' })
+      subscribe(taskId, 'push')
       enqueue('Push cycle started', 'info')
-      openEventSource(taskId)
+      queryClient.invalidateQueries({ queryKey: ['tasks'] })
     },
     onError: (err: any) => {
       const msg = err?.response?.data?.detail || 'Push cycle failed to start'
       enqueue(msg, 'error')
     },
   })
-
-  function openEventSource(taskId: number) {
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close()
-    }
-    const token = useAuthStore.getState().token || ''
-    const es = new EventSource(`/api/tasks/${taskId}/stream?token=${token}`)
-    eventSourceRef.current = es
-
-    es.onmessage = (event) => {
-      const data = JSON.parse(event.data)
-      setTaskProgress({
-        progress: data.progress,
-        message: data.message,
-        status: data.status,
-      })
-      if (data.status === 'succeeded') {
-        enqueue(`${activeTask?.type === 'fetch' ? 'Fetch' : 'Push'} cycle complete`, 'success')
-        setActiveTask(null)
-        es.close()
-        queryClient.invalidateQueries({ queryKey: ['schedule'] })
-        queryClient.invalidateQueries({ queryKey: ['tasks'] })
-      } else if (data.status === 'failed') {
-        enqueue(`${activeTask?.type === 'fetch' ? 'Fetch' : 'Push'} cycle failed: ${data.error || 'Unknown error'}`, 'error')
-        setActiveTask(null)
-        es.close()
-        queryClient.invalidateQueries({ queryKey: ['tasks'] })
-      }
-    }
-
-    es.onerror = () => {
-      es.close()
-    }
-  }
-
-  useEffect(() => {
-    return () => {
-      if (eventSourceRef.current) {
-        eventSourceRef.current.close()
-      }
-    }
-  }, [])
 
   if (isLoading) {
     return (
@@ -125,18 +86,29 @@ export default function Schedule() {
     )
   }
 
+  const fetchTask = Object.values(activeTasks).find((t) => t.type === 'fetch')
+  const pushTask = Object.values(activeTasks).find((t) => t.type === 'push')
+
   return (
     <Box>
       <Typography variant="h5" gutterBottom>Schedule Configuration</Typography>
 
-      {activeTask && taskProgress && (
+      {fetchTask && (
         <Paper sx={{ p: 2, mb: 2 }}>
-          <Typography variant="subtitle1">
-            {activeTask.type === 'fetch' ? 'Fetch Cycle' : 'Push Cycle'} Running
-          </Typography>
-          <LinearProgress variant="determinate" value={taskProgress.progress} sx={{ my: 1 }} />
+          <Typography variant="subtitle1">Fetch Cycle Running</Typography>
+          <LinearProgress variant="determinate" value={fetchTask.progress} sx={{ my: 1 }} />
           <Typography variant="body2" color="text.secondary">
-            {taskProgress.message || 'Processing...'} ({taskProgress.progress}%)
+            {fetchTask.message || 'Processing...'} ({fetchTask.progress}%)
+          </Typography>
+        </Paper>
+      )}
+
+      {pushTask && (
+        <Paper sx={{ p: 2, mb: 2 }}>
+          <Typography variant="subtitle1">Push Cycle Running</Typography>
+          <LinearProgress variant="determinate" value={pushTask.progress} sx={{ my: 1 }} />
+          <Typography variant="body2" color="text.secondary">
+            {pushTask.message || 'Processing...'} ({pushTask.progress}%)
           </Typography>
         </Paper>
       )}
@@ -195,12 +167,12 @@ export default function Schedule() {
       <Box sx={{ display: 'flex', gap: 2 }}>
         <Button variant="contained" startIcon={<PlayArrow />}
           onClick={() => triggerFetch.mutate()}
-          disabled={!!activeTask || triggerFetch.isPending}>
+          disabled={hasRunning || triggerFetch.isPending}>
           Trigger Fetch Now
         </Button>
         <Button variant="contained" startIcon={<PlayArrow />}
           onClick={() => triggerPush.mutate()}
-          disabled={!!activeTask || triggerPush.isPending}>
+          disabled={hasRunning || triggerPush.isPending}>
           Trigger Push Now
         </Button>
       </Box>

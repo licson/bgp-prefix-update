@@ -1,11 +1,12 @@
 import asyncio
 import logging
 from datetime import datetime
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from irr_daemon.web.auth import get_current_user, require_role
-from irr_daemon.web.tasks import TaskManager
+from irr_daemon.web.tasks import get_task_manager
 from irr_daemon.sync_runner import SyncRunner
 from irr_daemon.config import settings
 
@@ -17,15 +18,15 @@ class ExclusionCreate(BaseModel):
     ip_version: int = 4
 
 
-def _make_progress_cb(task_manager: TaskManager, task_id: int):
-    async def cb(current: int, total: int, message: str):
+def _make_progress_cb(task_manager, task_id: int):
+    async def cb(current: int, total: int, message: str, step: Optional[str] = None):
         progress = int((current / total) * 100) if total > 0 else 0
-        await task_manager.update_progress(task_id, progress, message)
+        await task_manager.update_progress(task_id, progress, message, step=step)
     return cb
 
 
 async def _run_fetch_cycle_bg(pool, task_id: int, triggered_by: str):
-    task_manager = TaskManager(pool)
+    task_manager = get_task_manager(pool)
     await task_manager.start_task(task_id)
     from irr_daemon.vault.manager import VaultManager
     vault_key = settings.effective_vault_key
@@ -41,7 +42,7 @@ async def _run_fetch_cycle_bg(pool, task_id: int, triggered_by: str):
 
 
 async def _run_push_cycle_bg(pool, task_id: int, triggered_by: str):
-    task_manager = TaskManager(pool)
+    task_manager = get_task_manager(pool)
     await task_manager.start_task(task_id)
     from irr_daemon.vault.manager import VaultManager
     vault_key = settings.effective_vault_key
@@ -57,22 +58,40 @@ async def _run_push_cycle_bg(pool, task_id: int, triggered_by: str):
 
 
 async def _run_bogon_sync_bg(pool, task_id: int, triggered_by: str):
-    task_manager = TaskManager(pool)
+    task_manager = get_task_manager(pool)
     await task_manager.start_task(task_id)
     from irr_daemon.merge.merger import PrefixMerger
     from irr_daemon.rpki.client import RoutinatorClient
     merger = PrefixMerger(routinator_client=RoutinatorClient(settings.routinator_url))
     try:
+        await task_manager.update_progress(task_id, 5, "Downloading bogon lists...", step="downloading")
         prefixes = await merger.sync_bogon_lists()
+
+        total = len(prefixes)
+        await task_manager.update_progress(task_id, 20, f"Downloaded {total} bogon prefixes", step="downloading")
+
         async with pool.acquire() as conn:
+            await task_manager.update_progress(task_id, 30, "Clearing existing bogon prefixes...", step="clearing")
             await conn.execute("DELETE FROM bogon_prefixes")
-            for prefix in prefixes:
-                ip_version = 6 if ":" in prefix else 4
-                await conn.execute(
-                    "INSERT INTO bogon_prefixes (prefix, ip_version, synced_at) VALUES ($1, $2, $3)",
-                    prefix, ip_version, datetime.utcnow(),
-                )
-        await task_manager.complete_task(task_id, {"count": len(prefixes)})
+
+            if total == 0:
+                await task_manager.update_progress(task_id, 95, "No prefixes to insert", step="inserting")
+            else:
+                await task_manager.update_progress(task_id, 40, f"Inserting {total} prefixes...", step="inserting")
+
+                batch_size = 500
+                rows = [(prefix, 6 if ":" in prefix else 4, datetime.utcnow()) for prefix in prefixes]
+                for i in range(0, total, batch_size):
+                    batch = rows[i:i + batch_size]
+                    await conn.executemany(
+                        "INSERT INTO bogon_prefixes (prefix, ip_version, synced_at) VALUES ($1, $2, $3)",
+                        batch,
+                    )
+                    inserted = min(i + batch_size, total)
+                    pct = 40 + int((inserted / total) * 55)
+                    await task_manager.update_progress(task_id, pct, f"Inserted {inserted}/{total} prefixes", step="inserting")
+
+        await task_manager.complete_task(task_id, {"count": total})
     except Exception as e:
         log.error("Bogon sync task %d failed: %s", task_id, e, exc_info=True)
         error_msg = str(e) or f"{e.__class__.__name__}"
@@ -81,7 +100,7 @@ async def _run_bogon_sync_bg(pool, task_id: int, triggered_by: str):
 
 def register_exclusion_routes(app, pool, audit_logger):
     router = APIRouter(prefix="/api", tags=["exclusions-schedule"])
-    task_manager = TaskManager(pool)
+    task_manager = get_task_manager(pool)
 
     @router.get("/exclusions")
     async def list_exclusions(current_user: dict = Depends(get_current_user)):

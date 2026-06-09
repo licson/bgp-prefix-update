@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, useRef, useEffect } from 'react'
+import { useState } from 'react'
 import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
@@ -9,18 +9,21 @@ import {
 import { Delete, Add, PlayArrow, ToggleOn, ToggleOff, Visibility } from '@mui/icons-material'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
-import { useAuthStore } from '../store/auth'
+import { useTaskStore } from '../store/tasks'
 import ConfigPreviewDialog from '../components/ConfigPreviewDialog'
 
 export default function RouterManagement() {
   const queryClient = useQueryClient()
   const enqueue = useNotificationStore((s) => s.enqueue)
+  const activeTasks = useTaskStore((s) => s.activeTasks)
+  const subscribe = useTaskStore((s) => s.subscribe)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ name: '', hostname: '', platform: 'iosxr', port: 22, dry_run: true })
-  const [activeTask, setActiveTask] = useState<{ id: number; routerId: number } | null>(null)
-  const [taskProgress, setTaskProgress] = useState<{ progress: number; message: string; status: string } | null>(null)
   const [previewRouter, setPreviewRouter] = useState<{ id: number; name: string } | null>(null)
-  const eventSourceRef = useRef<EventSource | null>(null)
+
+  const hasRunningForceUpdate = Object.values(activeTasks).some(
+    (t) => t.type === 'force_update' && t.status !== 'succeeded' && t.status !== 'failed'
+  )
 
   const { data: routers = [], isLoading, isError, error } = useQuery({
     queryKey: ['routers'],
@@ -63,54 +66,16 @@ export default function RouterManagement() {
     mutationFn: (id: number) => api.post(`/routers/${id}/force-update`),
     onSuccess: (response: any, routerId: number) => {
       const taskId = response.data.task_id
-      setActiveTask({ id: taskId, routerId })
+      subscribe(taskId, 'force_update')
       enqueue(`Force update started for router ${routerId}`, 'info')
-      openEventSource(taskId, routerId)
+      queryClient.invalidateQueries({ queryKey: ['routers'] })
     },
     onError: (err: any) => {
       enqueue(err?.response?.data?.detail || 'Force update failed', 'error')
     },
   })
 
-  function openEventSource(taskId: number, routerId: number) {
-    if (eventSourceRef.current) {
-      eventSourceRef.current.close()
-    }
-    const token = useAuthStore.getState().token || ''
-    const es = new EventSource(`/api/tasks/${taskId}/stream?token=${token}`)
-    eventSourceRef.current = es
-
-    es.onmessage = (event) => {
-      const data = JSON.parse(event.data)
-      setTaskProgress({
-        progress: data.progress,
-        message: data.message,
-        status: data.status,
-      })
-      if (data.status === 'succeeded') {
-        enqueue(`Force update complete for router ${routerId}`, 'success')
-        setActiveTask(null)
-        es.close()
-        queryClient.invalidateQueries({ queryKey: ['routers'] })
-      } else if (data.status === 'failed') {
-        enqueue(`Force update failed for router ${routerId}: ${data.error || 'Unknown error'}`, 'error')
-        setActiveTask(null)
-        es.close()
-      }
-    }
-
-    es.onerror = () => {
-      es.close()
-    }
-  }
-
-  useEffect(() => {
-    return () => {
-      if (eventSourceRef.current) {
-        eventSourceRef.current.close()
-      }
-    }
-  }, [])
+  const forceUpdateTask = Object.values(activeTasks).find((t) => t.type === 'force_update')
 
   if (isLoading) {
     return (
@@ -135,12 +100,12 @@ export default function RouterManagement() {
         Add Router
       </Button>
 
-      {activeTask && taskProgress && (
+      {forceUpdateTask && (
         <Paper sx={{ p: 2, mb: 2 }}>
-          <Typography variant="subtitle1">Force Update Running (Router {activeTask.routerId})</Typography>
-          <LinearProgress variant="determinate" value={taskProgress.progress} sx={{ my: 1 }} />
+          <Typography variant="subtitle1">Force Update Running</Typography>
+          <LinearProgress variant="determinate" value={forceUpdateTask.progress} sx={{ my: 1 }} />
           <Typography variant="body2" color="text.secondary">
-            {taskProgress.message || 'Processing...'} ({taskProgress.progress}%)
+            {forceUpdateTask.message || 'Processing...'} ({forceUpdateTask.progress}%)
           </Typography>
         </Paper>
       )}
@@ -187,7 +152,7 @@ export default function RouterManagement() {
                     <IconButton
                       color="primary"
                       onClick={() => forceUpdate.mutate(r.id)}
-                      disabled={!!activeTask || forceUpdate.isPending}
+                      disabled={hasRunningForceUpdate || forceUpdate.isPending}
                     >
                       <PlayArrow />
                     </IconButton>

@@ -30,6 +30,28 @@ class SchedulerManager:
             self.scheduler.shutdown(wait=False)
             log.info("Scheduler shutdown")
 
+    async def _run_job(self, task_type: str, runner_fn):
+        if not self.pool:
+            return
+        from irr_daemon.web.tasks import get_task_manager
+        task_manager = get_task_manager(self.pool)
+        if await task_manager.is_running(task_type):
+            log.info("Scheduled %s job skipped: already running", task_type)
+            return
+        task_id = await task_manager.create_task(task_type, triggered_by="scheduler")
+        await task_manager.start_task(task_id)
+        try:
+            async def progress_cb(current: int, total: int, message: str, step: Optional[str] = None):
+                progress = int((current / total) * 100) if total > 0 else 0
+                await task_manager.update_progress(task_id, progress, message, step=step)
+            result = await runner_fn(progress_cb=progress_cb)
+            await task_manager.complete_task(task_id, result)
+        except Exception as e:
+            log.error("Scheduled %s job failed: %s", task_type, e)
+            await task_manager.fail_task(task_id, str(e))
+            ns = NotificationService(self.pool)
+            await ns.create("error", f"Scheduled {task_type} cycle failed: {e}")
+
     async def _fetch_job(self):
         log.info("Scheduled fetch cycle triggered")
         if not self.pool:
@@ -37,12 +59,7 @@ class SchedulerManager:
         vault_key = settings.effective_vault_key
         vault_manager = VaultManager(vault_key) if vault_key else None
         runner = SyncRunner(self.pool, settings.routinator_url, vault_manager)
-        try:
-            await runner.run_fetch_cycle()
-        except Exception as e:
-            log.error("Scheduled fetch cycle failed: %s", e)
-            ns = NotificationService(self.pool)
-            await ns.create("error", f"Scheduled fetch cycle failed: {e}")
+        await self._run_job("fetch", runner.run_fetch_cycle)
 
     async def _push_job(self):
         log.info("Scheduled push cycle triggered")
@@ -51,29 +68,21 @@ class SchedulerManager:
         vault_key = settings.effective_vault_key
         vault_manager = VaultManager(vault_key) if vault_key else None
         runner = SyncRunner(self.pool, settings.routinator_url, vault_manager)
-        try:
-            await runner.run_push_cycle()
-        except Exception as e:
-            log.error("Scheduled push cycle failed: %s", e)
-            ns = NotificationService(self.pool)
-            await ns.create("error", f"Scheduled push cycle failed: {e}")
+        await self._run_job("push", runner.run_push_cycle)
 
     async def _bogon_sync_job(self):
         log.info("Scheduled bogon sync triggered")
         if not self.pool:
             return
-        merger = PrefixMerger(routinator_client=RoutinatorClient(settings.routinator_url))
+        from irr_daemon.web.routes_exclusions import _run_bogon_sync_bg
+        from irr_daemon.web.tasks import get_task_manager
+        task_manager = get_task_manager(self.pool)
+        if await task_manager.is_running("bogon_sync"):
+            log.info("Scheduled bogon sync skipped: already running")
+            return
+        task_id = await task_manager.create_task("bogon_sync", triggered_by="scheduler")
         try:
-            prefixes = await merger.sync_bogon_lists()
-            async with self.pool.acquire() as conn:
-                await conn.execute("DELETE FROM bogon_prefixes")
-                for prefix in prefixes:
-                    ip_version = 6 if ":" in prefix else 4
-                    await conn.execute(
-                        "INSERT INTO bogon_prefixes (prefix, ip_version, synced_at) VALUES ($1, $2, $3)",
-                        prefix, ip_version, datetime.utcnow(),
-                    )
-            log.info("Bogon sync complete: %d prefixes", len(prefixes))
+            await _run_bogon_sync_bg(self.pool, task_id, "scheduler")
         except Exception as e:
             log.warning("Bogon sync failed: %s", e)
             ns = NotificationService(self.pool)

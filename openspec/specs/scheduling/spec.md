@@ -58,18 +58,28 @@ The system SHALL execute long-running operations (fetch cycle, push cycle, bogon
 - **AND** set the completed_at timestamp
 
 ### Requirement: Real-Time Task Progress via SSE
-The system SHALL provide a Server-Sent Events (SSE) endpoint for clients to receive real-time progress updates for background tasks.
+The system SHALL provide a Server-Sent Events (SSE) endpoint for clients to receive real-time progress updates for background tasks, covering all task types including manually triggered and scheduler-triggered jobs.
 
 #### Scenario: Subscribe to task progress stream
-- **WHEN** a client opens an EventSource connection to `/api/tasks/{task_id}/stream`
-- **THEN** the system SHALL stream JSON events with the task's current status, progress, and message
-- **AND** send updates every 1 second while the task is running
+- **WHEN** a client opens an EventSource connection to `/api/tasks/{task_id}/stream?token={jwt}`
+- **THEN** the system SHALL stream JSON events with the task's current status, progress, message, and optional step field
+- **AND** deliver updates immediately when progress changes via event-driven push
+- **AND** use JWT authentication via query parameter for SSE connections
 - **AND** close the stream when the task reaches "succeeded" or "failed" status
+- **AND** ensure proper cleanup by calling `task_manager.unsubscribe(task_id, queue)` in a `finally` block
 
 #### Scenario: SSE shows ASN-level progress during fetch
 - **WHEN** a fetch cycle is processing 10 ASNs and is currently on ASN 5
-- **THEN** the SSE stream SHALL emit an event with progress=50 and message="Processing ASN 5/10"
-- **AND** the dashboard SHALL display a progress bar reflecting the current percentage
+- **THEN** the SSE stream SHALL emit an event with progress=50 and message="Fetching ASN 65530 (5/10)"
+- **AND** the step field SHALL indicate "fetching"
+
+### Requirement: TaskManager Singleton Pattern
+The system SHALL use a module-level singleton for `TaskManager` accessed via `get_task_manager(pool)`, replacing direct `TaskManager(pool)` construction throughout the codebase. This ensures all modules share the same subscriber registry and event bus.
+
+#### Scenario: All modules use shared TaskManager
+- **WHEN** any module needs a TaskManager (e.g., `routes_exclusions.py`, `routes_routers.py`, `scheduler/manager.py`)
+- **THEN** it SHALL call `get_task_manager(pool)` instead of `TaskManager(pool)`
+- **AND** the singleton SHALL be lazily created on first access and cached in a module-level `_task_manager_instance` variable
 
 ### Requirement: Duplicate Task Prevention
 The system SHALL prevent duplicate concurrent execution of the same task type by checking for existing running or pending tasks before creating a new one.
@@ -86,12 +96,18 @@ The system SHALL prevent duplicate concurrent execution of the same task type by
 - **THEN** the system SHALL allow the new task to be created
 
 ### Requirement: Task History and Listing
-The system SHALL maintain a history of background tasks and provide an API to list recent tasks with filtering by task type.
+The system SHALL maintain a history of background tasks and provide an API to list recent tasks with filtering by task type and status.
 
 #### Scenario: List recent tasks
 - **WHEN** a client requests `GET /api/tasks`
 - **THEN** the system SHALL return the most recent background tasks in reverse chronological order
 - **AND** support optional filtering by `task_type` query parameter
+- **AND** support optional filtering by `status` query parameter
+
+#### Scenario: List running tasks
+- **WHEN** a client requests `GET /api/tasks?status=running`
+- **THEN** the system SHALL return only tasks with status "running"
+- **AND** support combining with `task_type` filter (e.g., `?task_type=fetch&status=running`)
 
 #### Scenario: View task details
 - **WHEN** a client requests `GET /api/tasks/{task_id}`
