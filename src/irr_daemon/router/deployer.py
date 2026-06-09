@@ -109,11 +109,15 @@ class RouterDeployer:
                     diff = commit_result.result
                 elif platform == "junos":
                     await driver.send_command("configure")
-                    await driver.send_command("load merge terminal", strip_prompt=False)
+                    driver.channel.write(channel_input="load merge terminal")
+                    driver.channel.send_return()
                     for line in config_text.splitlines():
-                        await driver.send_command(line, strip_prompt=False)
-                    await driver.send_command("", strip_prompt=False)
-                    await driver.send_command("\x04", strip_prompt=False)
+                        driver.channel.write(channel_input=line)
+                        driver.channel.send_return()
+                    driver.channel.write(channel_input="\x04")
+                    driver.channel.send_return()
+                    # Read until we return to a normal prompt
+                    _ = await driver.channel.read()
                     commit_result = await driver.send_command("commit and-quit")
                     diff = commit_result.result
                 elif platform == "eos":
