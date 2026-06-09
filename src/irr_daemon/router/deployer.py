@@ -131,7 +131,7 @@ class RouterDeployer:
                     driver.channel.write(channel_input="commit and-quit")
                     driver.channel.send_return()
                     await asyncio.sleep(3)
-                    diff = await driver.channel.read()
+                    diff = (await driver.channel.read()).decode()
                 elif platform == "eos":
                     result = await driver.send_configs(config_text.splitlines())
                     if result.failed:
