@@ -28,8 +28,16 @@ def _make_data(prefixes):
 def test_iosxr_generation(generator, sample_prefixes):
     asn_configs, prefixes_by_asn = _make_data(sample_prefixes)
     result = generator.generate("iosxr", asn_configs, prefixes_by_asn)
-    assert "prefix-set AS65530-PO" in result
-    assert "prefix-set AS65530-PO-v6" in result
+    # Config mode wrapper
+    assert "conf\n" in result
+    assert "commit\n" in result
+    assert result.endswith("exit")
+    # Removal commands first
+    assert "no prefix-set AS65530-PO\n" in result
+    assert "no prefix-set AS65530-PO-v6\n" in result
+    # Prefix-set definitions
+    assert "prefix-set AS65530-PO\n" in result
+    assert "prefix-set AS65530-PO-v6\n" in result
     assert "10.0.0.0/8 le 24," in result
     assert "192.168.0.0/24" in result
     assert "2001:db8::/32 le 48" in result
@@ -56,6 +64,13 @@ def test_junos_generation(generator, sample_prefixes):
 def test_eos_generation(generator, sample_prefixes):
     asn_configs, prefixes_by_asn = _make_data(sample_prefixes)
     result = generator.generate("eos", asn_configs, prefixes_by_asn)
+    # Config mode wrapper
+    assert "conf t\n" in result
+    assert "end\n" in result
+    assert result.endswith("write mem")
+    # Removal commands first
+    assert "no ip prefix-list AS65530-PO\n" in result
+    assert "no ipv6 prefix-list AS65530-PO-v6\n" in result
     # IPv4: single-line format
     assert "ip prefix-list AS65530-PO seq 5 permit 10.0.0.0/8 le 24" in result
     assert "ip prefix-list AS65530-PO seq 10 permit 192.168.0.0/24" in result
@@ -90,8 +105,10 @@ def test_no_v6_prefixes(generator):
     ]
     asn_configs, prefixes_by_asn = _make_data(prefixes)
     result = generator.generate("iosxr", asn_configs, prefixes_by_asn)
-    assert "prefix-set AS65530-PO" in result
-    assert "prefix-set AS65530-PO-v6" not in result
+    assert "prefix-set AS65530-PO\n" in result
+    # v6 prefix-set definition should NOT be present, but cleanup command should
+    assert "no prefix-set AS65530-PO-v6\n" in result
+    assert "prefix-set AS65530-PO-v6\n  " not in result
 
 
 def test_no_v4_prefixes(generator):
@@ -100,8 +117,10 @@ def test_no_v4_prefixes(generator):
     ]
     asn_configs, prefixes_by_asn = _make_data(prefixes)
     result = generator.generate("iosxr", asn_configs, prefixes_by_asn)
-    assert "prefix-set AS65530-PO-v6" in result
-    assert "prefix-set AS65530-PO\n" not in result
+    assert "prefix-set AS65530-PO-v6\n" in result
+    # v4 prefix-set definition should NOT be present, but cleanup command should
+    assert "no prefix-set AS65530-PO\n" in result
+    assert "prefix-set AS65530-PO\n  " not in result
 
 
 def test_multi_asn_generation(generator):
@@ -132,15 +151,29 @@ def test_junos_empty_prefix_list(generator):
     assert "term prefixes" not in result
 
 
-def test_iosxr_empty_prefix_list(generator):
+def test_iosxr_empty_prefix_list_cleanup(generator):
     asn_configs = [_make_asn_config()]
     prefixes_by_asn = {65530: []}
     result = generator.generate("iosxr", asn_configs, prefixes_by_asn)
-    assert result == ""
+    # Empty list produces cleanup config: remove stale prefix-sets
+    assert "conf\n" in result
+    assert "no prefix-set AS65530-PO\n" in result
+    assert "no prefix-set AS65530-PO-v6\n" in result
+    assert "commit\n" in result
+    assert result.endswith("exit")
+    # No prefix-set definitions should be present
+    assert "prefix-set AS65530-PO\n  " not in result
 
 
-def test_eos_empty_prefix_list(generator):
+def test_eos_empty_prefix_list_cleanup(generator):
     asn_configs = [_make_asn_config()]
     prefixes_by_asn = {65530: []}
     result = generator.generate("eos", asn_configs, prefixes_by_asn)
-    assert result == ""
+    # Empty list produces cleanup config: remove stale prefix-lists
+    assert "conf t\n" in result
+    assert "no ip prefix-list AS65530-PO\n" in result
+    assert "no ipv6 prefix-list AS65530-PO-v6\n" in result
+    assert "end\n" in result
+    assert result.endswith("write mem")
+    # No prefix-list entries should be present
+    assert "ip prefix-list AS65530-PO seq" not in result

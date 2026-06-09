@@ -174,8 +174,7 @@ class ConfigGenerator:
         for config in asn_configs:
             prefixes = prefixes_by_asn.get(config.asn, [])
             block = self._render_asn_block(platform, config, prefixes)
-            if block.strip():
-                blocks.append(block)
+            blocks.append(block)
         return "\n".join(blocks)
 
     def generate_preview(

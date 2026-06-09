@@ -1,4 +1,6 @@
-{% if has_v4 or has_v6 %}
+conf t
+no ip prefix-list {{ name }}
+no ipv6 prefix-list {{ name_v6 }}
 !
 {% if has_v4 %}
 {% for line in v4_lines %}
@@ -12,4 +14,5 @@
 {% endfor %}
 !
 {% endif %}
-{% endif %}
+end
+write mem

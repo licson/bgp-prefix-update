@@ -1,3 +1,6 @@
+conf
+no prefix-set {{ name }}
+no prefix-set {{ name_v6 }}
 {% if has_v4 %}
 prefix-set {{ name }}
 {% for line in v4_lines %}
@@ -14,3 +17,5 @@ prefix-set {{ name_v6 }}
 end-prefix-set
 !
 {% endif %}
+commit
+exit
