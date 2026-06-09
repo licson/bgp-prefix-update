@@ -133,20 +133,24 @@ def register_exclusion_routes(app, pool, audit_logger):
     async def get_schedule(current_user: dict = Depends(get_current_user)):
         async with pool.acquire() as conn:
             rows = await conn.fetch("SELECT * FROM schedule_config ORDER BY job_type")
-        result = []
-        for row in rows:
-            item = dict(row)
-            last_run = await conn.fetchrow(
-                "SELECT status, completed_at FROM sync_runs WHERE sync_type = $1 ORDER BY started_at DESC LIMIT 1",
-                row["job_type"],
-            )
-            if last_run:
-                item["last_run_status"] = last_run["status"]
-                item["last_run_at"] = last_run["completed_at"].isoformat() if last_run["completed_at"] else None
-            else:
-                item["last_run_status"] = None
-                item["last_run_at"] = None
-            result.append(item)
+            result = []
+            for row in rows:
+                item = dict(row)
+                if row["job_type"] in ("fetch", "push"):
+                    last_run = await conn.fetchrow(
+                        "SELECT status, completed_at FROM sync_runs WHERE sync_type = $1 ORDER BY started_at DESC LIMIT 1",
+                        row["job_type"],
+                    )
+                    if last_run:
+                        item["last_run_status"] = last_run["status"]
+                        item["last_run_at"] = last_run["completed_at"].isoformat() if last_run["completed_at"] else None
+                    else:
+                        item["last_run_status"] = None
+                        item["last_run_at"] = None
+                else:
+                    item["last_run_status"] = None
+                    item["last_run_at"] = None
+                result.append(item)
         return result
 
     @router.put("/schedule/{job_type}")
