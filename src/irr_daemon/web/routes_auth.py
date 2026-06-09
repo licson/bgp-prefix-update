@@ -1,12 +1,25 @@
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from irr_daemon.web.auth import hash_password, verify_password, create_token, get_current_user, require_role
 
 
 def register_auth_routes(app, pool, audit_logger):
     router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+    class BootstrapResponse(BaseModel):
+        needsSetup: bool
+
+    @router.get("/bootstrap")
+    async def bootstrap():
+        async with pool.acquire() as conn:
+            count = await conn.fetchval("SELECT COUNT(*) FROM users")
+            return BootstrapResponse(needsSetup=count == 0)
+
+    class SetupRequest(BaseModel):
+        username: str = Field(min_length=1)
+        password: str = Field(min_length=8)
 
     class LoginRequest(BaseModel):
         username: str
@@ -27,6 +40,21 @@ def register_auth_routes(app, pool, audit_logger):
         id: int
         username: str
         role: str
+
+    @router.post("/setup", status_code=201)
+    async def setup(req: SetupRequest):
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                count = await conn.fetchval("SELECT COUNT(*) FROM users")
+                if count > 0:
+                    raise HTTPException(status_code=409, detail="Setup has already been completed")
+                pwd_hash = hash_password(req.password)
+                row = await conn.fetchrow(
+                    "INSERT INTO users (username, password_hash, role, created_at, updated_at) VALUES ($1, $2, $3, $4, $5) RETURNING id, username, role",
+                    req.username, pwd_hash, "admin", datetime.utcnow(), datetime.utcnow(),
+                )
+            await audit_logger.log(row["id"], row["username"], "setup_complete", role="admin")
+            return UserResponse(id=row["id"], username=row["username"], role=row["role"])
 
     @router.post("/login")
     async def login(req: LoginRequest):
@@ -83,10 +111,15 @@ def register_auth_routes(app, pool, audit_logger):
     @router.delete("/users/{user_id}")
     async def delete_user(user_id: int, current_user: dict = Depends(require_role("admin"))):
         async with pool.acquire() as conn:
-            row = await conn.fetchrow("DELETE FROM users WHERE id = $1 RETURNING id, username", user_id)
-            if not row:
+            target = await conn.fetchrow("SELECT id, role FROM users WHERE id = $1", user_id)
+            if not target:
                 raise HTTPException(status_code=404, detail="User not found")
+            if target["role"] == "admin":
+                admin_count = await conn.fetchval("SELECT COUNT(*) FROM users WHERE role = 'admin'")
+                if admin_count <= 1:
+                    raise HTTPException(status_code=409, detail="Cannot delete the last admin user")
+            await conn.execute("DELETE FROM users WHERE id = $1", user_id)
             await audit_logger.log(current_user["sub"], current_user["username"], "delete_user", "user", str(user_id), role=current_user.get("role"))
-            return {"deleted": row["username"]}
+            return {"deleted": target["username"]}
 
     app.include_router(router)

@@ -1,7 +1,11 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { CircularProgress, Box } from '@mui/material'
 import { useAuthStore } from './store/auth'
+import api from './api/client'
 import Layout from './components/Layout'
 import Login from './pages/Login'
+import SetupWizard from './pages/SetupWizard'
 import ASNManagement from './pages/ASNManagement'
 import ASNDetail from './pages/ASNDetail'
 import DiffViewer from './pages/DiffViewer'
@@ -16,6 +20,24 @@ import ErrorBoundary from './components/ErrorBoundary'
 
 function App() {
   const token = useAuthStore((s) => s.token)
+
+  const { data: bootstrap, isLoading } = useQuery({
+    queryKey: ['bootstrap'],
+    queryFn: () => api.get('/auth/bootstrap').then((r) => r.data),
+    staleTime: Infinity,
+  })
+
+  if (isLoading) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
+        <CircularProgress />
+      </Box>
+    )
+  }
+
+  if (bootstrap?.needsSetup) {
+    return <SetupWizard />
+  }
 
   if (!token) {
     return <Login />
