@@ -87,8 +87,10 @@ class RouterDeployer:
             if driver:
                 await driver.open()
                 if platform == "iosxr":
+                    lines = config_text.splitlines()
+                    driver.timeout_ops = max(30, int(len(lines) * 0.5) + 30)
                     await driver.send_command("configure terminal")
-                    for line in config_text.splitlines():
+                    for line in lines:
                         await driver.send_command(line)
                     commit_result = await driver.send_command("commit")
                     diff = commit_result.result
