@@ -5,12 +5,12 @@ prefix-set {{ name }}
 {% for line in v4_lines %}
 {{ line }}
 {% endfor %}
-end-prefix-set
+end-set
 {% endif %}
 {% if has_v6 %}
 prefix-set {{ name_v6 }}
 {% for line in v6_lines %}
 {{ line }}
 {% endfor %}
-end-prefix-set
+end-set
 {% endif %}

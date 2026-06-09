@@ -37,10 +37,10 @@ def test_iosxr_generation(generator, sample_prefixes):
     assert "10.0.0.0/8 le 24," in result
     assert "192.168.0.0/24" in result
     assert "2001:db8::/32 le 48" in result
-    assert "end-prefix-set" in result
+    assert "end-set" in result
     # Last entry must NOT have a trailing comma
-    assert "24,\nend-prefix-set" not in result
-    assert "48,\nend-prefix-set" not in result
+    assert "24,\nend-set" not in result
+    assert "48,\nend-set" not in result
     # No ! separators (IOS XR doesn't accept them in config mode)
     assert "!\n" not in result
 

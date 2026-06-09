@@ -9,7 +9,7 @@ async def test_push_dry_run_returns_diff():
     conn = RouterConnection(hostname="router1.example.com", port=22, username="admin")
     result = await deployer.push_config(
         router_id=1,
-        config_text="prefix-set AS65530-PO\n  10.0.0.0/8\nend-prefix-set",
+        config_text="prefix-set AS65530-PO\n  10.0.0.0/8\nend-set",
         platform="iosxr",
         conn_info=conn,
         dry_run=True,
@@ -25,7 +25,7 @@ async def test_force_update_calls_push():
     conn = RouterConnection(hostname="router2.example.com", port=22, username="admin")
     result = await deployer.force_update(
         router_id=2,
-        config_text="prefix-set AS65531-PO\nend-prefix-set",
+        config_text="prefix-set AS65531-PO\nend-set",
         platform="iosxr",
         conn_info=conn,
     )
