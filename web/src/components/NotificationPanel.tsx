@@ -39,11 +39,11 @@ export default function NotificationPanel({ anchorEl, open, onClose }: any) {
             <Typography variant="subtitle2" gutterBottom sx={{ fontWeight: 600 }}>Running Tasks</Typography>
             {activeEntries.map((task) => (
               <Box key={task.id} sx={{ mb: 1.5 }}>
-                <Typography variant="caption" sx={{ fontWeight: 500 }}>
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>
                   {taskTypeLabels[task.type] || task.type}
                 </Typography>
                 <LinearProgress variant="determinate" value={task.progress} sx={{ my: 0.5, height: 6, borderRadius: 1 }} />
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="body2" color="text.secondary">
                   {task.message || 'Processing...'} ({task.progress}%)
                 </Typography>
               </Box>

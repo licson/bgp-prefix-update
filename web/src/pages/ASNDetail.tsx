@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   Paper, Typography, Table, TableBody, TableCell, TableContainer,
@@ -27,6 +27,8 @@ export default function ASNDetail() {
   const [prefixRowsPerPage, setPrefixRowsPerPage] = useState(50)
   const [historyPage, setHistoryPage] = useState(0)
   const [historyRowsPerPage, setHistoryRowsPerPage] = useState(25)
+  const prefixTableRef = useRef<HTMLDivElement>(null)
+  const historyTableRef = useRef<HTMLDivElement>(null)
   const [editing, setEditing] = useState(false)
   const [editForm, setEditForm] = useState<any>({})
 
@@ -191,6 +193,20 @@ export default function ASNDetail() {
           Back to ASNs
         </Button>
         <Typography variant="h5">AS{asn?.asn} — Detail</Typography>
+        {isOperator && (
+          <Box sx={{ marginLeft: 'auto', display: 'flex', gap: 1 }}>
+            <Button variant="contained" color="primary" size="small"
+              onClick={() => fetchMutation.mutate()}
+              disabled={hasRunningFetch || fetchMutation.isPending}>
+              {hasRunningFetch ? 'Fetch Running...' : 'Fetch Now'}
+            </Button>
+            <Button variant="contained" color="secondary" size="small"
+              onClick={() => pushMutation.mutate()}
+              disabled={hasRunningPush || pushMutation.isPending}>
+              {hasRunningPush ? 'Push Running...' : 'Push Now'}
+            </Button>
+          </Box>
+        )}
       </Box>
 
       {/* Overview Card */}
@@ -201,8 +217,8 @@ export default function ASNDetail() {
             <Button size="small" startIcon={<Edit />} onClick={startEditing}>Edit</Button>
           )}
         </Box>
-        <Grid container>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+        <Grid container spacing={2}>
+          <Grid xs={12} md={6} >
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>AS-SET</Typography>
             {editing ? (
               <TextField size="small" fullWidth value={editForm.as_set}
@@ -211,7 +227,7 @@ export default function ASNDetail() {
               <Typography variant="body1">{asn?.as_set || '—'}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid xs={12} md={6} >
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>IRR Sources</Typography>
             {editing ? (
               <TextField size="small" fullWidth value={editForm.irr_sources}
@@ -221,7 +237,7 @@ export default function ASNDetail() {
               <Typography variant="body1">{asn?.irr_sources || 'all'}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid xs={12} md={6} >
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Max Prefix Length V4</Typography>
             {editing ? (
               <TextField size="small" type="number" value={editForm.max_prefix_length_v4}
@@ -231,7 +247,7 @@ export default function ASNDetail() {
               <Typography variant="body1">/{asn?.max_prefix_length_v4}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid xs={12} md={6} >
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Max Prefix Length V6</Typography>
             {editing ? (
               <TextField size="small" type="number" value={editForm.max_prefix_length_v6}
@@ -241,7 +257,7 @@ export default function ASNDetail() {
               <Typography variant="body1">/{asn?.max_prefix_length_v6}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid xs={12} md={6} >
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Naming Format V4</Typography>
             {editing ? (
               <TextField size="small" fullWidth value={editForm.naming_format_v4}
@@ -250,7 +266,7 @@ export default function ASNDetail() {
               <Typography variant="body1">{asn?.naming_format_v4}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid xs={12} md={6} >
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Naming Format V6</Typography>
             {editing ? (
               <TextField size="small" fullWidth value={editForm.naming_format_v6}
@@ -259,7 +275,7 @@ export default function ASNDetail() {
               <Typography variant="body1">{asn?.naming_format_v6}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid xs={12} md={6} >
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Enabled</Typography>
             {editing ? (
               <Switch checked={editForm.enabled}
@@ -326,24 +342,10 @@ export default function ASNDetail() {
         </Box>
       </Paper>
 
-      {/* Action Buttons */}
-      {isOperator && (
-        <Paper sx={{ p: 2, mb: 2, display: 'flex', gap: 2 }}>
-          <Button variant="contained" color="primary"
-            onClick={() => fetchMutation.mutate()}
-            disabled={hasRunningFetch || fetchMutation.isPending}>
-            {hasRunningFetch ? 'Fetch Running...' : 'Fetch Now'}
-          </Button>
-          <Button variant="contained" color="secondary"
-            onClick={() => pushMutation.mutate()}
-            disabled={hasRunningPush || pushMutation.isPending}>
-            {hasRunningPush ? 'Push Running...' : 'Push Now'}
-          </Button>
-        </Paper>
-      )}
+      
 
       {/* Prefixes Table */}
-      <Paper sx={{ p: 2, mb: 2 }}>
+      <Paper sx={{ p: 2, mb: 2 }} ref={prefixTableRef}>
         <Typography variant="h6" gutterBottom>Prefixes</Typography>
         <TableContainer>
           <Table size="small">
@@ -371,9 +373,9 @@ export default function ASNDetail() {
                     )}
                   </TableCell>
                   <TableCell>
-                    {p.irr_sources?.split(',').map((s: string) => (
+                    {p.irr_sources ? p.irr_sources.split(',').filter(Boolean).map((s: string) => (
                       <Chip key={s} label={s} size="small" sx={{ mr: 0.5 }} />
-                    ))}
+                    )) : '—'}
                   </TableCell>
                   <TableCell>{p.last_seen ? new Date(p.last_seen).toLocaleString() : '—'}</TableCell>
                 </TableRow>
@@ -390,7 +392,10 @@ export default function ASNDetail() {
           component="div"
           count={prefixTotal}
           page={prefixPage}
-          onPageChange={(_, newPage) => setPrefixPage(newPage)}
+          onPageChange={(_, newPage) => {
+            setPrefixPage(newPage)
+            setTimeout(() => prefixTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
+          }}
           rowsPerPage={prefixRowsPerPage}
           onRowsPerPageChange={(e) => {
             setPrefixRowsPerPage(parseInt(e.target.value, 10))
@@ -401,7 +406,7 @@ export default function ASNDetail() {
       </Paper>
 
       {/* History Table */}
-      <Paper sx={{ p: 2 }}>
+      <Paper sx={{ p: 2 }} ref={historyTableRef}>
         <Typography variant="h6" gutterBottom>Recent Changes</Typography>
         <TableContainer>
           <Table size="small">
@@ -430,9 +435,9 @@ export default function ASNDetail() {
                   <TableCell>AS{h.origin_asn}</TableCell>
                   <TableCell>IPv{h.ip_version}</TableCell>
                   <TableCell>
-                    {h.irr_sources?.split(',').map((s: string) => (
+                    {h.irr_sources ? h.irr_sources.split(',').filter(Boolean).map((s: string) => (
                       <Chip key={s} label={s} size="small" sx={{ mr: 0.5 }} />
-                    ))}
+                    )) : '—'}
                   </TableCell>
                   <TableCell>
                     {h.rpki_status ? (
@@ -456,7 +461,10 @@ export default function ASNDetail() {
           component="div"
           count={historyTotal}
           page={historyPage}
-          onPageChange={(_, newPage) => setHistoryPage(newPage)}
+          onPageChange={(_, newPage) => {
+            setHistoryPage(newPage)
+            setTimeout(() => historyTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
+          }}
           rowsPerPage={historyRowsPerPage}
           onRowsPerPageChange={(e) => {
             setHistoryRowsPerPage(parseInt(e.target.value, 10))
