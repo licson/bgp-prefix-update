@@ -128,6 +128,26 @@ async def test_merge_includes_rpki_only_for_as_set_member(merger):
 
 
 @pytest.mark.asyncio
+async def test_merge_drops_rpki_only_for_asn_excluded(merger):
+    merger.asn_exclusions = {65531}
+    merger.routinator_client.get_vrps = AsyncMock(return_value=[
+        type("VRP", (), {"prefix": "192.0.2.0/24", "origin_asn": 65531, "max_length": 24})(),
+    ])
+    merger.routinator_client.validate_prefixes_batch = AsyncMock(return_value=[])
+
+    # Include an IRR prefix matching the excluded ASN to pass the ASN scoping filter
+    fetched = [FetchedPrefix(prefix="198.51.100.0/24", origin_asn=65531, ip_version=4)]
+    result = await merger.merge(fetched)
+    valid = merger.get_valid(result)
+    dropped = merger.get_dropped(result)
+    assert len(valid) == 0
+    assert len(dropped) == 2
+    for dp in dropped:
+        assert dp.drop_reason == "asn excluded"
+        assert dp.origin_asn == 65531
+
+
+@pytest.mark.asyncio
 async def test_merge_excludes_rpki_only_for_unrelated_asn(merger):
     merger.routinator_client.get_vrps = AsyncMock(return_value=[
         type("VRP", (), {"prefix": "192.0.2.0/24", "origin_asn": 99999, "max_length": 24})(),

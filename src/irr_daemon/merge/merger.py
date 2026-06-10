@@ -224,6 +224,8 @@ class PrefixMerger:
 
         for key, mp in rpki_only_map.items():
             if key not in results:
+                if self._is_asn_excluded(mp.origin_asn):
+                    mp.drop_reason = "asn excluded"
                 results[key] = mp
 
         return list(results.values())
