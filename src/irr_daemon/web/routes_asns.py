@@ -39,6 +39,8 @@ async def _run_single_asn_fetch_bg(pool, task_id: int, asn_id: int, triggered_by
             bogons = {r["prefix"] for r in bogon_rows}
             exclusion_rows = await conn.fetch("SELECT prefix FROM custom_exclusions")
             exclusions = {r["prefix"] for r in exclusion_rows}
+            asn_excl_rows = await conn.fetch("SELECT asn FROM asn_exclusions")
+            asn_exclusions = {r["asn"] for r in asn_excl_rows}
 
         async with pool.acquire() as conn:
             sync_run = await conn.fetchrow(
@@ -68,6 +70,7 @@ async def _run_single_asn_fetch_bg(pool, task_id: int, asn_id: int, triggered_by
             routinator_client=RoutinatorClient(settings.routinator_url),
             bogon_prefixes=bogons,
             exclusions=exclusions,
+            asn_exclusions=asn_exclusions,
             max_prefix_length_v4=asn_row.get("max_prefix_length_v4", 24),
             max_prefix_length_v6=asn_row.get("max_prefix_length_v6", 48),
         )

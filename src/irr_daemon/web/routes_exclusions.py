@@ -128,15 +128,6 @@ def register_exclusion_routes(app, pool, audit_logger):
             await audit_logger.log(current_user["sub"], current_user["username"], "add_exclusion", "exclusion", req.prefix, role=current_user.get("role"))
             return {"id": row["id"], "prefix": req.prefix}
 
-    @router.delete("/exclusions/{exclusion_id}")
-    async def delete_exclusion(exclusion_id: int, current_user: dict = Depends(require_role("operator"))):
-        async with pool.acquire() as conn:
-            row = await conn.fetchrow("DELETE FROM custom_exclusions WHERE id = $1 RETURNING prefix", exclusion_id)
-            if not row:
-                raise HTTPException(status_code=404, detail="Exclusion not found")
-            await audit_logger.log(current_user["sub"], current_user["username"], "delete_exclusion", "exclusion", row["prefix"], role=current_user.get("role"))
-            return {"deleted": row["prefix"]}
-
     @router.get("/exclusions/asns")
     async def list_asn_exclusions(current_user: dict = Depends(get_current_user)):
         async with pool.acquire() as conn:
@@ -171,6 +162,15 @@ def register_exclusion_routes(app, pool, audit_logger):
                 raise HTTPException(status_code=404, detail="ASN exclusion not found")
             await audit_logger.log(current_user["sub"], current_user["username"], "delete_asn_exclusion", "asn_exclusion", str(asn), role=current_user.get("role"))
             return {"deleted": row["asn"]}
+
+    @router.delete("/exclusions/{exclusion_id}")
+    async def delete_exclusion(exclusion_id: int, current_user: dict = Depends(require_role("operator"))):
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow("DELETE FROM custom_exclusions WHERE id = $1 RETURNING prefix", exclusion_id)
+            if not row:
+                raise HTTPException(status_code=404, detail="Exclusion not found")
+            await audit_logger.log(current_user["sub"], current_user["username"], "delete_exclusion", "exclusion", row["prefix"], role=current_user.get("role"))
+            return {"deleted": row["prefix"]}
 
     @router.get("/bogons/status")
     async def bogon_status(current_user: dict = Depends(get_current_user)):

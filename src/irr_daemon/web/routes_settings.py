@@ -1,6 +1,6 @@
 import os
 from datetime import datetime
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from irr_daemon.web.auth import require_role
 
@@ -45,6 +45,12 @@ def register_settings_routes(app, pool, audit_logger):
         payload: dict,
         current_user: dict = Depends(require_role("admin")),
     ):
+        unknown_keys = set(payload.keys()) - _ENV_OVERRIDES.keys()
+        if unknown_keys:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unknown settings keys: {', '.join(sorted(unknown_keys))}",
+            )
         async with pool.acquire() as conn:
             for key, value in payload.items():
                 await conn.execute(

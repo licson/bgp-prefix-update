@@ -32,7 +32,7 @@ export default function VaultManagement() {
   const vaultTotal = data?.total ?? 0
 
   const { data: routersData = { items: [] } } = useQuery({
-    queryKey: ['routers', 'all'],
+    queryKey: ['routers-for-vault'],
     queryFn: () => api.get('/routers?limit=1000&offset=0').then((r) => r.data),
   })
   const routers = routersData.items ?? []

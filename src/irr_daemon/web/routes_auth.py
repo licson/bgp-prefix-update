@@ -194,6 +194,12 @@ def register_auth_routes(app, pool, audit_logger):
             result = await conn.fetchrow(query, *values)
             if not result:
                 raise HTTPException(status_code=404, detail="User not found")
+            await audit_logger.log(
+                current_user["sub"], current_user["username"],
+                "update_profile", "user", str(user_id),
+                details=f"Updated profile fields: {', '.join(fields)}",
+                role=current_user.get("role"),
+            )
             return dict(result)
 
     @router.delete("/users/{user_id}")

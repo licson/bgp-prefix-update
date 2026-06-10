@@ -33,8 +33,8 @@ class AuditLogger:
         username: Optional[str] = None,
         action: Optional[str] = None,
         resource_type: Optional[str] = None,
-        date_from: Optional[str] = None,
-        date_to: Optional[str] = None,
+        date_from: Optional[datetime] = None,
+        date_to: Optional[datetime] = None,
         limit: int = 100,
         offset: int = 0,
     ) -> dict:

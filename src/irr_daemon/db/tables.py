@@ -1,5 +1,6 @@
 from datetime import datetime
-from sqlalchemy import String, Integer, Boolean, DateTime, BigInteger, Text, Enum, ForeignKey, JSON
+import sqlalchemy as sa
+from sqlalchemy import String, Integer, Boolean, DateTime, BigInteger, Text, Enum, ForeignKey, JSON, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from irr_daemon.db.models import Base
 import enum
@@ -54,7 +55,7 @@ class Prefix(Base):
     last_seen: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     __table_args__ = (
-        sa.UniqueConstraint("asn_id", "prefix", "origin_asn", name="unique_prefix"),
+        UniqueConstraint("asn_id", "prefix", "origin_asn", name="unique_prefix"),
     )
 
     asn_rel: Mapped["ASN"] = relationship("ASN")

@@ -42,7 +42,7 @@ export default function Users() {
   })
 
   const editMutation = useMutation({
-    mutationFn: ({ id, ...data }: { id: number; full_name?: string; email?: string; role?: string }) =>
+    mutationFn: ({ id, ...data }: { id: number; full_name?: string | null; email?: string | null; role?: string }) =>
       api.put(`/auth/users/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] })
@@ -208,7 +208,7 @@ export default function Users() {
             variant="contained"
             onClick={() => {
               if (editUser) {
-                editMutation.mutate({ id: editUser.id, full_name: editForm.full_name || undefined, email: editForm.email || undefined, role: editForm.role })
+                editMutation.mutate({ id: editUser.id, full_name: editForm.full_name || null, email: editForm.email || null, role: editForm.role })
               }
             }}
             disabled={editMutation.isPending}
