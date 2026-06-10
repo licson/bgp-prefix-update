@@ -201,15 +201,25 @@ class RouterDeployer:
                 diff = commit_result.result
             elif platform == "junos":
                 await driver.send_command("configure")
-                driver.channel.write(channel_input="load merge terminal")
-                driver.channel.send_return()
-                for line in combined_config.splitlines():
+
+                for line in removal_block.splitlines():
                     driver.channel.write(channel_input=line)
                     driver.channel.send_return()
                     await asyncio.sleep(0.05)
-                driver.channel.write(channel_input="\x04")
-                driver.channel.send_return()
-                _ = await driver.channel._read_until_prompt()
+                if removal_block:
+                    _ = await driver.channel._read_until_prompt()
+
+                if config_text:
+                    driver.channel.write(channel_input="load merge terminal")
+                    driver.channel.send_return()
+                    for line in config_text.splitlines():
+                        driver.channel.write(channel_input=line)
+                        driver.channel.send_return()
+                        await asyncio.sleep(0.05)
+                    driver.channel.write(channel_input="\x04")
+                    driver.channel.send_return()
+                    _ = await driver.channel._read_until_prompt()
+
                 driver.channel.write(channel_input="commit and-quit")
                 driver.channel.send_return()
                 await asyncio.sleep(3)
