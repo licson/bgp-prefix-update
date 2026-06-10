@@ -13,7 +13,7 @@ export default function Login() {
     try {
       setError('')
       const { data } = await api.post('/auth/login', { username, password })
-      setAuth(data.token, data.username, data.role)
+      setAuth(data.token, data.username, data.role, data.full_name, data.email)
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Login failed')
     }

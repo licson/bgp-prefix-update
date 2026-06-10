@@ -8,7 +8,7 @@ import {
 } from '@mui/material'
 import {
   TravelExplore, Router, Security, Block, Schedule,
-  History, People, Logout, Notifications
+  History, People, Logout, Notifications, Settings
 } from '@mui/icons-material'
 import NotificationPanel from './NotificationPanel'
 import { useTaskStore } from '../store/tasks'
@@ -86,7 +86,11 @@ export default function Layout({ children }: { children: ReactNode }) {
               <Notifications />
             </Badge>
           </IconButton>
-          <Typography variant="body2" sx={{ mx: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{ mx: 2, cursor: 'pointer', '&:hover': { textDecoration: 'underline' } }}
+            onClick={openProfile}
+          >
             {username} ({role})
           </Typography>
           <IconButton color="inherit" onClick={handleLogout}>
@@ -124,6 +128,24 @@ export default function Layout({ children }: { children: ReactNode }) {
         <Toolbar />
         {children}
       </Box>
+
+      <Dialog open={profileOpen} onClose={() => setProfileOpen(false)}>
+        <DialogTitle>My Profile</DialogTitle>
+        <DialogContent>
+          <TextField fullWidth label="Username" margin="dense" value={username} disabled />
+          <TextField fullWidth label="Role" margin="dense" value={role} disabled />
+          <TextField fullWidth label="Full Name" margin="dense" value={profileForm.full_name}
+            onChange={(e) => setProfileForm({ ...profileForm, full_name: e.target.value })} />
+          <TextField fullWidth label="Email" type="email" margin="dense" value={profileForm.email}
+            onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setProfileOpen(false)}>Cancel</Button>
+          <Button variant="contained" onClick={saveProfile} disabled={profileSaving}>
+            Save
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   )
 }
