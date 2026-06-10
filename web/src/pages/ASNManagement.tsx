@@ -1,11 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
   Paper, Typography, Chip, IconButton, CircularProgress, Alert,
-  Autocomplete,
+  Autocomplete, TablePagination,
 } from '@mui/material'
 import { Delete, Add } from '@mui/icons-material'
 import api from '../api/client'
@@ -18,6 +18,18 @@ export default function ASNManagement() {
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ asn: 0, as_set: '', irr_sources: '', max_prefix_length_v4: 24, max_prefix_length_v6: 48 })
   const [irrSources, setIrrSources] = useState<string[]>([])
+  const [page, setPage] = useState(0)
+  const [rowsPerPage, setRowsPerPage] = useState(25)
+  const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search)
+      setPage(0)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [search])
 
   const KNOWN_IRR_DBS = ['AfriNIC', 'ALTDB', 'APNIC', 'ARIN', 'NTTCOM', 'LACNIC', 'RADB', 'RIPE']
 
@@ -26,10 +38,18 @@ export default function ASNManagement() {
     setIrrSources([])
   }
 
-  const { data: asns = [], isLoading, isError, error } = useQuery({
-    queryKey: ['asns'],
-    queryFn: () => api.get('/asns').then((r) => r.data),
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['asns', { limit: rowsPerPage, offset: page * rowsPerPage, search: debouncedSearch }],
+    queryFn: () => {
+      const params = new URLSearchParams()
+      params.append('limit', String(rowsPerPage))
+      params.append('offset', String(page * rowsPerPage))
+      if (debouncedSearch) params.append('search', debouncedSearch)
+      return api.get(`/asns?${params.toString()}`).then((r) => r.data)
+    },
   })
+  const asns = data?.items ?? []
+  const total = data?.total ?? 0
 
   const createMutation = useMutation({
     mutationFn: () => api.post('/asns', {
@@ -57,6 +77,15 @@ export default function ASNManagement() {
     },
   })
 
+  const handleChangePage = (_: unknown, newPage: number) => {
+    setPage(newPage)
+  }
+
+  const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setRowsPerPage(parseInt(event.target.value, 10))
+    setPage(0)
+  }
+
   if (isLoading) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', padding: '2rem' }}>
@@ -76,9 +105,18 @@ export default function ASNManagement() {
   return (
     <>
       <Typography variant="h5" gutterBottom>ASN Management</Typography>
-      <Button variant="contained" startIcon={<Add />} sx={{ mb: 2 }} onClick={() => { resetForm(); setOpen(true) }}>
-        Add ASN
-      </Button>
+      <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '1rem' }}>
+        <Button variant="contained" startIcon={<Add />} onClick={() => { resetForm(); setOpen(true) }}>
+          Add ASN
+        </Button>
+        <TextField
+          size="small"
+          placeholder="Search ASN or AS-SET..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          sx={{ minWidth: 250 }}
+        />
+      </div>
       <TableContainer component={Paper}>
         <Table>
           <TableHead>
@@ -106,14 +144,28 @@ export default function ASNManagement() {
                 <TableCell>/{a.max_prefix_length_v6}</TableCell>
                 <TableCell><Chip label={a.enabled ? 'Yes' : 'No'} color={a.enabled ? 'success' : 'default'} /></TableCell>
                 <TableCell>
-                  <IconButton color="error" onClick={() => deleteMutation.mutate(a.id)} disabled={deleteMutation.isPending}>
+                  <IconButton color="error" onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(a.id) }} disabled={deleteMutation.isPending}>
                     <Delete />
                   </IconButton>
                 </TableCell>
               </TableRow>
             ))}
+            {asns.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={7} align="center">No ASNs found</TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
+        <TablePagination
+          component="div"
+          count={total}
+          page={page}
+          onPageChange={handleChangePage}
+          rowsPerPage={rowsPerPage}
+          onRowsPerPageChange={handleChangeRowsPerPage}
+          rowsPerPageOptions={[10, 25, 50, 100]}
+        />
       </TableContainer>
 
       <Dialog open={open} onClose={() => { setOpen(false); resetForm() }}>

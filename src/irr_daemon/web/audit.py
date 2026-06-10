@@ -35,7 +35,7 @@ class AuditLogger:
         resource_type: Optional[str] = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> list:
+    ) -> dict:
         conditions = []
         params = []
         idx = 1
@@ -56,10 +56,16 @@ class AuditLogger:
         if conditions:
             where = "WHERE " + " AND ".join(conditions)
 
-        query = f"SELECT * FROM audit_logs {where} ORDER BY created_at DESC LIMIT ${idx} OFFSET ${idx + 1}"
-        params.append(limit)
-        params.append(offset)
-
         async with self.pool.acquire() as conn:
-            rows = await conn.fetch(query, *params)
-            return [dict(r) for r in rows]
+            total_row = await conn.fetchrow(f"SELECT COUNT(*) as cnt FROM audit_logs {where}", *params)
+            total = total_row["cnt"] if total_row else 0
+
+            query = f"SELECT * FROM audit_logs {where} ORDER BY created_at DESC LIMIT ${idx} OFFSET ${idx + 1}"
+            query_params = [*params, limit, offset]
+            rows = await conn.fetch(query, *query_params)
+            return {
+                "items": [dict(r) for r in rows],
+                "total": total,
+                "limit": limit,
+                "offset": offset,
+            }

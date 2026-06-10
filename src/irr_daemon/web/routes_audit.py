@@ -14,7 +14,7 @@ def register_audit_routes(app, pool):
         username: Optional[str] = None,
         action: Optional[str] = None,
         resource_type: Optional[str] = None,
-        limit: int = 100,
+        limit: int = 25,
         offset: int = 0,
         current_user: dict = Depends(get_current_user),
     ):

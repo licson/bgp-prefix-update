@@ -3,7 +3,7 @@ import { useState } from 'react'
 import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
-  Paper, Typography, IconButton, CircularProgress, Alert,
+  Paper, Typography, IconButton, CircularProgress, Alert, TablePagination,
   FormControl, InputLabel, Select, MenuItem,
 } from '@mui/material'
 import { Delete, Add } from '@mui/icons-material'
@@ -15,16 +15,27 @@ export default function VaultManagement() {
   const enqueue = useNotificationStore((s) => s.enqueue)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ router_id: 0, username: '', password: '' })
+  const [page, setPage] = useState(0)
+  const [rowsPerPage, setRowsPerPage] = useState(25)
+  const [routerPage, setRouterPage] = useState(0)
 
-  const { data: vault = [], isLoading, isError, error } = useQuery({
-    queryKey: ['vault'],
-    queryFn: () => api.get('/vault').then((r) => r.data),
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['vault', { limit: rowsPerPage, offset: page * rowsPerPage }],
+    queryFn: () => {
+      const params = new URLSearchParams()
+      params.append('limit', String(rowsPerPage))
+      params.append('offset', String(page * rowsPerPage))
+      return api.get(`/vault?${params.toString()}`).then((r) => r.data)
+    },
   })
+  const vault = data?.items ?? []
+  const vaultTotal = data?.total ?? 0
 
-  const { data: routers = [] } = useQuery({
-    queryKey: ['routers'],
-    queryFn: () => api.get('/routers').then((r) => r.data),
+  const { data: routersData = { items: [] } } = useQuery({
+    queryKey: ['routers', 'all'],
+    queryFn: () => api.get('/routers?limit=1000&offset=0').then((r) => r.data),
   })
+  const routers = routersData.items ?? []
 
   const availableRouters = routers.filter((r: any) => !vault.some((v: any) => v.router_id === r.id))
 
@@ -50,6 +61,15 @@ export default function VaultManagement() {
       enqueue(err?.response?.data?.detail || 'Failed to delete vault entry', 'error')
     },
   })
+
+  const handleChangePage = (_: unknown, newPage: number) => {
+    setPage(newPage)
+  }
+
+  const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setRowsPerPage(parseInt(event.target.value, 10))
+    setPage(0)
+  }
 
   if (isLoading) {
     return (
@@ -94,8 +114,22 @@ export default function VaultManagement() {
                 </TableCell>
               </TableRow>
             ))}
+            {vault.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={3} align="center">No vault entries found</TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
+        <TablePagination
+          component="div"
+          count={vaultTotal}
+          page={page}
+          onPageChange={handleChangePage}
+          rowsPerPage={rowsPerPage}
+          onRowsPerPageChange={handleChangeRowsPerPage}
+          rowsPerPageOptions={[10, 25, 50, 100]}
+        />
       </TableContainer>
 
       <Dialog open={open} onClose={() => setOpen(false)}>

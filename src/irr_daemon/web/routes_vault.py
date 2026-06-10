@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from irr_daemon.web.auth import get_current_user, require_role
+from irr_daemon.web.pagination import paginated_response
 
 
 def register_vault_routes(app, pool, audit_logger, vault_manager):
@@ -16,13 +17,30 @@ def register_vault_routes(app, pool, audit_logger, vault_manager):
         private_key: Optional[str] = None
 
     @router.get("")
-    async def list_vault(current_user: dict = Depends(require_role("admin"))):
+    async def list_vault(
+        limit: int = 25,
+        offset: int = 0,
+        current_user: dict = Depends(require_role("admin")),
+    ):
+        if limit < 1:
+            limit = 1
+        if limit > 500:
+            limit = 500
+        if offset < 0:
+            offset = 0
         async with pool.acquire() as conn:
+            total_row = await conn.fetchrow("SELECT COUNT(*) as cnt FROM vault_entries")
             rows = await conn.fetch(
                 "SELECT v.id, v.router_id, v.username, r.name as router_name, v.created_at "
-                "FROM vault_entries v LEFT JOIN routers r ON v.router_id = r.id ORDER BY r.name"
+                "FROM vault_entries v LEFT JOIN routers r ON v.router_id = r.id ORDER BY r.name LIMIT $1 OFFSET $2",
+                limit, offset,
             )
-            return [dict(r) for r in rows]
+            return paginated_response(
+                items=[dict(r) for r in rows],
+                total=total_row["cnt"] if total_row else 0,
+                limit=limit,
+                offset=offset,
+            )
 
     @router.post("")
     async def create_vault_entry(req: VaultCreate, current_user: dict = Depends(require_role("admin"))):

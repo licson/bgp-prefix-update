@@ -3,7 +3,7 @@ import { useState } from 'react'
 import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
-  Paper, Typography, Chip, IconButton, CircularProgress, Alert, LinearProgress,
+  Paper, Typography, Chip, IconButton, CircularProgress, Alert, LinearProgress, TablePagination,
   Select, MenuItem, FormControl, InputLabel
 } from '@mui/material'
 import { Delete, Add, PlayArrow, ToggleOn, ToggleOff, Visibility } from '@mui/icons-material'
@@ -20,15 +20,24 @@ export default function RouterManagement() {
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ name: '', hostname: '', platform: 'iosxr', port: 22, dry_run: true })
   const [previewRouter, setPreviewRouter] = useState<{ id: number; name: string } | null>(null)
+  const [page, setPage] = useState(0)
+  const [rowsPerPage, setRowsPerPage] = useState(25)
 
   const hasRunningForceUpdate = Object.values(activeTasks).some(
     (t) => t.type === 'force_update' && t.status !== 'succeeded' && t.status !== 'failed'
   )
 
-  const { data: routers = [], isLoading, isError, error } = useQuery({
-    queryKey: ['routers'],
-    queryFn: () => api.get('/routers').then((r) => r.data),
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['routers', { limit: rowsPerPage, offset: page * rowsPerPage }],
+    queryFn: () => {
+      const params = new URLSearchParams()
+      params.append('limit', String(rowsPerPage))
+      params.append('offset', String(page * rowsPerPage))
+      return api.get(`/routers?${params.toString()}`).then((r) => r.data)
+    },
   })
+  const routers = data?.items ?? []
+  const total = data?.total ?? 0
 
   const createMutation = useMutation({
     mutationFn: () => api.post('/routers', form),
@@ -76,6 +85,15 @@ export default function RouterManagement() {
   })
 
   const forceUpdateTask = Object.values(activeTasks).find((t) => t.type === 'force_update')
+
+  const handleChangePage = (_: unknown, newPage: number) => {
+    setPage(newPage)
+  }
+
+  const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setRowsPerPage(parseInt(event.target.value, 10))
+    setPage(0)
+  }
 
   if (isLoading) {
     return (
@@ -163,8 +181,22 @@ export default function RouterManagement() {
                 </TableCell>
               </TableRow>
             ))}
+            {routers.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} align="center">No routers found</TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
+        <TablePagination
+          component="div"
+          count={total}
+          page={page}
+          onPageChange={handleChangePage}
+          rowsPerPage={rowsPerPage}
+          onRowsPerPageChange={handleChangeRowsPerPage}
+          rowsPerPageOptions={[10, 25, 50, 100]}
+        />
       </TableContainer>
 
       <Dialog open={open} onClose={() => setOpen(false)}>

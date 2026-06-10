@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from irr_daemon.web.auth import get_current_user, require_role
+from irr_daemon.web.pagination import paginated_response
 
 
 def register_asn_routes(app, pool, audit_logger):
@@ -28,10 +29,41 @@ def register_asn_routes(app, pool, audit_logger):
         enabled: Optional[bool] = None
 
     @router.get("")
-    async def list_asns(current_user: dict = Depends(get_current_user)):
+    async def list_asns(
+        limit: int = 25,
+        offset: int = 0,
+        search: Optional[str] = None,
+        current_user: dict = Depends(get_current_user),
+    ):
+        if limit < 1:
+            limit = 1
+        if limit > 500:
+            limit = 500
+        if offset < 0:
+            offset = 0
         async with pool.acquire() as conn:
-            rows = await conn.fetch("SELECT * FROM asns ORDER BY asn")
-            return [dict(r) for r in rows]
+            if search:
+                pattern = f"%{search}%"
+                total_row = await conn.fetchrow(
+                    "SELECT COUNT(*) as cnt FROM asns WHERE asn::text ILIKE $1 OR as_set ILIKE $1",
+                    pattern,
+                )
+                rows = await conn.fetch(
+                    "SELECT * FROM asns WHERE asn::text ILIKE $1 OR as_set ILIKE $1 ORDER BY asn LIMIT $2 OFFSET $3",
+                    pattern, limit, offset,
+                )
+            else:
+                total_row = await conn.fetchrow("SELECT COUNT(*) as cnt FROM asns")
+                rows = await conn.fetch(
+                    "SELECT * FROM asns ORDER BY asn LIMIT $1 OFFSET $2",
+                    limit, offset,
+                )
+            return paginated_response(
+                items=[dict(r) for r in rows],
+                total=total_row["cnt"] if total_row else 0,
+                limit=limit,
+                offset=offset,
+            )
 
     @router.post("")
     async def create_asn(req: ASNCreate, current_user: dict = Depends(require_role("operator"))):

@@ -7,6 +7,7 @@ from typing import Optional
 
 from irr_daemon.web.auth import get_current_user, require_role
 from irr_daemon.web.tasks import get_task_manager
+from irr_daemon.web.pagination import paginated_response
 from irr_daemon.sync_runner import SyncRunner
 from irr_daemon.config import settings
 
@@ -112,10 +113,29 @@ def register_router_routes(app, pool, audit_logger):
         dry_run: bool = True
 
     @router.get("")
-    async def list_routers(current_user: dict = Depends(get_current_user)):
+    async def list_routers(
+        limit: int = 25,
+        offset: int = 0,
+        current_user: dict = Depends(get_current_user),
+    ):
+        if limit < 1:
+            limit = 1
+        if limit > 500:
+            limit = 500
+        if offset < 0:
+            offset = 0
         async with pool.acquire() as conn:
-            rows = await conn.fetch("SELECT * FROM routers ORDER BY name")
-            return [dict(r) for r in rows]
+            total_row = await conn.fetchrow("SELECT COUNT(*) as cnt FROM routers")
+            rows = await conn.fetch(
+                "SELECT * FROM routers ORDER BY name LIMIT $1 OFFSET $2",
+                limit, offset,
+            )
+            return paginated_response(
+                items=[dict(r) for r in rows],
+                total=total_row["cnt"] if total_row else 0,
+                limit=limit,
+                offset=offset,
+            )
 
     @router.post("")
     async def create_router(req: RouterCreate, current_user: dict = Depends(require_role("operator"))):
