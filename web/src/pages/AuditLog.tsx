@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   Paper, Typography, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, TextField, CircularProgress, Alert, TablePagination,
@@ -15,6 +15,7 @@ export default function AuditLog() {
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(25)
   const [usernameInput, setUsernameInput] = useState('')
+  const tableRef = useRef<HTMLDivElement>(null)
   const [usernameSuggestions, setUsernameSuggestions] = useState<string[]>([])
 
   useEffect(() => {
@@ -53,6 +54,7 @@ export default function AuditLog() {
 
   const handleChangePage = (_: unknown, newPage: number) => {
     setPage(newPage)
+    setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
   }
 
   const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -115,7 +117,7 @@ export default function AuditLog() {
           InputLabelProps={{ shrink: true }}
         />
       </Paper>
-      <TableContainer component={Paper}>
+      <TableContainer component={Paper} ref={tableRef}>
         <Table size="small">
           <TableHead>
             <TableRow>

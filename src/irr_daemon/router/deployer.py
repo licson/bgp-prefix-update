@@ -109,9 +109,6 @@ class RouterDeployer:
 
     async def _run_command(self, platform: str, driver: Any, command: str) -> str:
         try:
-            if platform == "junos":
-                result = await driver.send_command(command)
-                return result.result if hasattr(result, "result") else str(result)
             result = await driver.send_command(command)
             return result.result if hasattr(result, "result") else str(result)
         except Exception as e:
@@ -172,6 +169,7 @@ class RouterDeployer:
                 diff=config_text,
             )
 
+        stale_names: Set[str] = set()
         try:
             driver = await self._get_connection(platform, router_id, conn_info)
             if not driver:
@@ -182,7 +180,6 @@ class RouterDeployer:
 
             await driver.open()
 
-            stale_names: Set[str] = set()
             command = DISCOVERY_COMMANDS.get(platform)
             if command:
                 output = await self._run_command(platform, driver, command)
@@ -236,7 +233,7 @@ class RouterDeployer:
             log.error("Router push with cleanup failed for router %d: %s", router_id, e)
             return PushResult(
                 router_id=router_id, success=False, dry_run=False, error=str(e),
-                stale_count=len(stale_names) if 'stale_names' in dir() else 0,
+                stale_count=len(stale_names),
             )
 
     async def push_config(

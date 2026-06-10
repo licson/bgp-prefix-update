@@ -81,7 +81,10 @@ export default function DeviceGroups() {
   const addRouterMutation = useMutation({
     mutationFn: ({ groupId, routerId }: { groupId: number; routerId: number }) =>
       api.post(`/device-groups/${groupId}/routers/${routerId}`),
-    onSuccess: () => enqueue('Router added to group', 'success'),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['device-group', routerDlgGroup?.id] })
+      enqueue('Router added to group', 'success')
+    },
     onError: (err: any) => enqueue(err?.response?.data?.detail || 'Failed', 'error'),
   })
 
@@ -201,10 +204,7 @@ export default function DeviceGroups() {
           {availableRouters.length === 0 && <Typography variant="body2" color="text.secondary">All routers already in group</Typography>}
           {availableRouters.map((r: any) => (
             <Chip key={r.id} label={`${r.name} (${r.hostname})`} variant="outlined"
-              onClick={() => {
-                addRouterMutation.mutate({ groupId: routerDlgGroup.id, routerId: r.id })
-                queryClient.invalidateQueries({ queryKey: ['device-group', routerDlgGroup?.id] })
-              }}
+              onClick={() => addRouterMutation.mutate({ groupId: routerDlgGroup.id, routerId: r.id })}
               sx={{ m: 0.5, cursor: 'pointer' }} />
           ))}
         </DialogContent>

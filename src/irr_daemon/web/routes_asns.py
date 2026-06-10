@@ -164,7 +164,6 @@ async def _run_single_asn_push_bg(pool, task_id: int, asn_id: int, triggered_by:
                 "SELECT * FROM routers WHERE enabled = true AND NOT dry_run AND id = ANY($1::int[])",
                 router_ids,
             )
-            all_asns = await conn.fetch("SELECT * FROM asns WHERE enabled = true")
 
         async with pool.acquire() as conn:
             sync_run = await conn.fetchrow(
@@ -179,13 +178,12 @@ async def _run_single_asn_push_bg(pool, task_id: int, asn_id: int, triggered_by:
 
         asn_configs = [
             AsnConfig(
-                asn=a["asn"],
-                naming_format_v4=a.get("naming_format_v4", "AS%d-PO"),
-                naming_format_v6=a.get("naming_format_v6", "AS%d-PO-v6"),
-                max_prefix_length_v4=a.get("max_prefix_length_v4", 24),
-                max_prefix_length_v6=a.get("max_prefix_length_v6", 48),
+                asn=asn_row["asn"],
+                naming_format_v4=asn_row.get("naming_format_v4", "AS%d-PO"),
+                naming_format_v6=asn_row.get("naming_format_v6", "AS%d-PO-v6"),
+                max_prefix_length_v4=asn_row.get("max_prefix_length_v4", 24),
+                max_prefix_length_v6=asn_row.get("max_prefix_length_v6", 48),
             )
-            for a in all_asns
         ]
 
         async with pool.acquire() as conn:
@@ -436,14 +434,22 @@ def register_asn_routes(app, pool, audit_logger):
             asn_row = await conn.fetchrow("SELECT id FROM asns WHERE id = $1", asn_id)
             if not asn_row:
                 raise HTTPException(status_code=404, detail="ASN not found")
-            await conn.execute("DELETE FROM asn_deploy_targets WHERE asn_id = $1", asn_id)
             for t in req.targets:
                 if t.target_type not in ("router", "group"):
                     raise HTTPException(status_code=422, detail=f"Invalid target_type: {t.target_type}")
-                await conn.execute(
-                    "INSERT INTO asn_deploy_targets (asn_id, target_type, target_id) VALUES ($1, $2, $3)",
-                    asn_id, t.target_type, t.target_id,
-                )
+                if t.target_type == "router":
+                    exists = await conn.fetchval("SELECT EXISTS(SELECT 1 FROM routers WHERE id = $1)", t.target_id)
+                else:
+                    exists = await conn.fetchval("SELECT EXISTS(SELECT 1 FROM device_groups WHERE id = $1)", t.target_id)
+                if not exists:
+                    raise HTTPException(status_code=422, detail=f"{t.target_type} {t.target_id} not found")
+            async with conn.transaction():
+                await conn.execute("DELETE FROM asn_deploy_targets WHERE asn_id = $1", asn_id)
+                for t in req.targets:
+                    await conn.execute(
+                        "INSERT INTO asn_deploy_targets (asn_id, target_type, target_id) VALUES ($1, $2, $3)",
+                        asn_id, t.target_type, t.target_id,
+                    )
             await audit_logger.log(current_user["sub"], current_user["username"], "update_asn_targets", "asn", str(asn_id), role=current_user.get("role"))
             return {"updated": True}
 

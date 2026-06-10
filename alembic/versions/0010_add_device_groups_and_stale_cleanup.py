@@ -65,6 +65,11 @@ def upgrade() -> None:
         ["target_type", "target_id"],
     )
     op.create_index(
+        "idx_asn_deploy_targets_asn_id",
+        "asn_deploy_targets",
+        ["asn_id"],
+    )
+    op.create_index(
         "idx_router_group_members_group",
         "router_group_members",
         ["group_id"],

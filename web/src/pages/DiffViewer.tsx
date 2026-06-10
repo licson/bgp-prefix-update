@@ -56,9 +56,9 @@ export default function DiffViewer() {
                 <TableCell>AS{p.origin_asn}</TableCell>
                 <TableCell>{p.ip_version}</TableCell>
                 <TableCell>
-                  {p.irr_sources?.split(',').map((s: string) => (
+                  {p.irr_sources ? p.irr_sources.split(',').filter(Boolean).map((s: string) => (
                     <Chip key={s} label={s} size="small" sx={{ mr: 0.5 }} />
-                  ))}
+                  )) : '—'}
                 </TableCell>
               </TableRow>
             ))}
@@ -89,9 +89,9 @@ export default function DiffViewer() {
                 <TableCell>AS{p.origin_asn}</TableCell>
                 <TableCell>{p.ip_version}</TableCell>
                 <TableCell>
-                  {p.irr_sources?.split(',').map((s: string) => (
+                  {p.irr_sources ? p.irr_sources.split(',').filter(Boolean).map((s: string) => (
                     <Chip key={s} label={s} size="small" sx={{ mr: 0.5 }} />
-                  ))}
+                  )) : '—'}
                 </TableCell>
               </TableRow>
             ))}

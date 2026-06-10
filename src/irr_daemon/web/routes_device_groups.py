@@ -39,14 +39,20 @@ def register_device_group_routes(app, pool, audit_logger):
                 "SELECT * FROM device_groups ORDER BY name LIMIT $1 OFFSET $2",
                 limit, offset,
             )
+            group_ids = [r["id"] for r in rows]
+            counts_by_group: dict[int, int] = {}
+            if group_ids:
+                count_rows = await conn.fetch(
+                    "SELECT group_id, COUNT(*) as cnt FROM router_group_members "
+                    "WHERE group_id = ANY($1::int[]) GROUP BY group_id",
+                    group_ids,
+                )
+                for cr in count_rows:
+                    counts_by_group[cr["group_id"]] = cr["cnt"]
             result = []
             for r in rows:
                 group = dict(r)
-                count_row = await conn.fetchrow(
-                    "SELECT COUNT(*) as cnt FROM router_group_members WHERE group_id = $1",
-                    r["id"],
-                )
-                group["router_count"] = count_row["cnt"] if count_row else 0
+                group["router_count"] = counts_by_group.get(r["id"], 0)
                 result.append(group)
             return paginated_response(
                 items=result,

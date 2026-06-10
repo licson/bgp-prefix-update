@@ -35,14 +35,7 @@ export default function RouterDetail() {
 
   const { data: scan } = useQuery({
     queryKey: ['router-scan', routerId],
-    queryFn: () => api.get(`/routers/${routerId}/status`).then(async (r) => {
-      try {
-        const s = await api.get(`/routers/${routerId}/stale-preview`).then((res) => res.data)
-        return s
-      } catch {
-        return null
-      }
-    }),
+    queryFn: () => api.get(`/routers/${routerId}/stale-preview`).then((r) => r.data),
     enabled: routerId > 0,
   })
 

@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
@@ -18,6 +18,7 @@ export default function VaultManagement() {
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(25)
   const [routerPage, setRouterPage] = useState(0)
+  const tableRef = useRef<HTMLDivElement>(null)
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['vault', { limit: rowsPerPage, offset: page * rowsPerPage }],
@@ -64,6 +65,7 @@ export default function VaultManagement() {
 
   const handleChangePage = (_: unknown, newPage: number) => {
     setPage(newPage)
+    setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
   }
 
   const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -93,7 +95,7 @@ export default function VaultManagement() {
       <Button variant="contained" startIcon={<Add />} sx={{ mb: 2 }} onClick={() => setOpen(true)}>
         Add Credentials
       </Button>
-      <TableContainer component={Paper}>
+      <TableContainer component={Paper} ref={tableRef}>
         <Table>
           <TableHead>
             <TableRow>

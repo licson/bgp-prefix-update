@@ -1,10 +1,9 @@
 import asyncio
-import json
 import logging
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, List, Set
 
 from irr_daemon.web.auth import get_current_user, require_role
 from irr_daemon.web.tasks import get_task_manager
@@ -106,7 +105,7 @@ async def _run_router_scan_bg(pool, task_id: int, router_id: int, triggered_by: 
                 "VALUES ($1, $2, $3, $4, $5) "
                 "ON CONFLICT (router_id) DO UPDATE SET "
                 "managed_count = $2, stale_count = $3, stale_names = $4, scanned_at = $5, error_message = NULL",
-                router_id, len(expected), len(stale), json.dumps(list(stale)), datetime.utcnow(),
+                router_id, len(expected), len(stale), list(stale), datetime.utcnow(),
             )
 
         await task_manager.complete_task(task_id, {
@@ -118,9 +117,9 @@ async def _run_router_scan_bg(pool, task_id: int, router_id: int, triggered_by: 
             async with pool.acquire() as conn:
                 await conn.execute(
                     "INSERT INTO router_prefix_list_scans (router_id, managed_count, stale_count, stale_names, scanned_at, error_message) "
-                    "VALUES ($1, 0, 0, '[]', $2, $3) "
-                    "ON CONFLICT (router_id) DO UPDATE SET error_message = $3",
-                    router_id, datetime.utcnow(), str(e),
+                    "VALUES ($1, 0, 0, $2, $3, $4) "
+                    "ON CONFLICT (router_id) DO UPDATE SET error_message = $4",
+                    router_id, [], datetime.utcnow(), str(e),
                 )
         except Exception:
             pass
@@ -179,7 +178,7 @@ async def _run_remove_stale_bg(pool, task_id: int, router_id: int, triggered_by:
                 "VALUES ($1, $2, $3, $4, $5) "
                 "ON CONFLICT (router_id) DO UPDATE SET "
                 "managed_count = $2, stale_count = $3, stale_names = $4, scanned_at = $5, error_message = NULL",
-                router_id, len(expected), result.stale_count, json.dumps(result.stale_names or []), datetime.utcnow(),
+                router_id, len(expected), result.stale_count, result.stale_names or [], datetime.utcnow(),
             )
 
         if result.success:
@@ -278,16 +277,25 @@ def register_router_routes(app, pool, audit_logger):
                 "SELECT * FROM routers ORDER BY name LIMIT $1 OFFSET $2",
                 limit, offset,
             )
+            router_ids = [r["id"] for r in rows]
+            groups_by_router: dict[int, list[str]] = {}
+            if router_ids:
+                group_rows = await conn.fetch(
+                    "SELECT rgm.router_id, dg.name FROM device_groups dg "
+                    "JOIN router_group_members rgm ON dg.id = rgm.group_id "
+                    "WHERE rgm.router_id = ANY($1::int[]) ORDER BY dg.name",
+                    router_ids,
+                )
+                for gr in group_rows:
+                    gid = gr["router_id"]
+                    if gid not in groups_by_router:
+                        groups_by_router[gid] = []
+                    groups_by_router[gid].append(gr["name"])
             items = []
             for r in rows:
-                group_rows = await conn.fetch(
-                    "SELECT dg.name FROM device_groups dg "
-                    "JOIN router_group_members rgm ON dg.id = rgm.group_id "
-                    "WHERE rgm.router_id = $1 ORDER BY dg.name",
-                    r["id"],
-                )
                 rd = dict(r)
-                rd["groups"] = ", ".join(g["name"] for g in group_rows) if group_rows else None
+                group_names = groups_by_router.get(r["id"])
+                rd["groups"] = ", ".join(group_names) if group_names else None
                 items.append(rd)
             return paginated_response(
                 items=items,
@@ -397,22 +405,31 @@ def register_router_routes(app, pool, audit_logger):
     async def stale_preview(router_id: int, current_user: dict = Depends(get_current_user)):
         async with pool.acquire() as conn:
             scan = await conn.fetchrow(
-                "SELECT stale_names, stale_count, scanned_at FROM router_prefix_list_scans WHERE router_id = $1",
+                "SELECT managed_count, stale_count, stale_names, scanned_at, error_message "
+                "FROM router_prefix_list_scans WHERE router_id = $1",
                 router_id,
             )
             router = await conn.fetchrow("SELECT platform FROM routers WHERE id = $1", router_id)
             if not router:
                 raise HTTPException(status_code=404, detail="Router not found")
-        if not scan or not scan["stale_names"]:
-            return {"preview": "", "stale_count": 0, "scanned_at": None}
-        from irr_daemon.config.generator import ConfigGenerator
-        gen = ConfigGenerator()
-        platform = router["platform"]
-        removal_commands = gen.generate_stale_removal(platform, scan["stale_names"])
+        managed = scan["managed_count"] if scan else 0
+        stale = scan["stale_count"] if scan else 0
+        stale_names = scan["stale_names"] if scan and scan["stale_names"] else []
+        scanned_at = scan["scanned_at"].isoformat() if scan and scan["scanned_at"] else None
+        error_message = scan["error_message"] if scan else None
+
+        preview = ""
+        if stale_names and router:
+            from irr_daemon.config.generator import ConfigGenerator
+            gen = ConfigGenerator()
+            preview = gen.generate_stale_removal(router["platform"], stale_names)
+
         return {
-            "preview": removal_commands,
-            "stale_count": scan["stale_count"],
-            "scanned_at": scan["scanned_at"].isoformat() if scan["scanned_at"] else None,
+            "preview": preview,
+            "managed_count": managed,
+            "stale_count": stale,
+            "scanned_at": scanned_at,
+            "error_message": error_message,
         }
 
     @router.post("/{router_id}/remove-stale")
