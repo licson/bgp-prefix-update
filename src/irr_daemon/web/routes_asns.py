@@ -3,12 +3,13 @@ import logging
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, List
 
 from irr_daemon.web.auth import get_current_user, require_role
 from irr_daemon.sync.history import record_prefix_changes
 from irr_daemon.web.pagination import paginated_response
 from irr_daemon.web.tasks import get_task_manager
+from irr_daemon.router.targets import get_router_ids_for_asn
 from irr_daemon.config import settings
 
 log = logging.getLogger(__name__)
@@ -156,7 +157,13 @@ async def _run_single_asn_push_bg(pool, task_id: int, asn_id: int, triggered_by:
             if not asn_row:
                 await task_manager.fail_task(task_id, "ASN not found")
                 return
-            routers = await conn.fetch("SELECT * FROM routers WHERE enabled = true AND NOT dry_run")
+            router_ids = await get_router_ids_for_asn(conn, asn_id)
+            if not router_ids:
+                router_ids = [0]
+            routers = await conn.fetch(
+                "SELECT * FROM routers WHERE enabled = true AND NOT dry_run AND id = ANY($1::int[])",
+                router_ids,
+            )
             all_asns = await conn.fetch("SELECT * FROM asns WHERE enabled = true")
 
         async with pool.acquire() as conn:
@@ -331,13 +338,15 @@ def register_asn_routes(app, pool, audit_logger):
                     pattern,
                 )
                 rows = await conn.fetch(
-                    "SELECT * FROM asns WHERE asn::text ILIKE $1 OR as_set ILIKE $1 ORDER BY asn LIMIT $2 OFFSET $3",
+                    "SELECT a.*, EXISTS(SELECT 1 FROM asn_deploy_targets adt WHERE adt.asn_id = a.id) as has_targets "
+                    "FROM asns a WHERE a.asn::text ILIKE $1 OR a.as_set ILIKE $1 ORDER BY a.asn LIMIT $2 OFFSET $3",
                     pattern, limit, offset,
                 )
             else:
                 total_row = await conn.fetchrow("SELECT COUNT(*) as cnt FROM asns")
                 rows = await conn.fetch(
-                    "SELECT * FROM asns ORDER BY asn LIMIT $1 OFFSET $2",
+                    "SELECT a.*, EXISTS(SELECT 1 FROM asn_deploy_targets adt WHERE adt.asn_id = a.id) as has_targets "
+                    "FROM asns a ORDER BY a.asn LIMIT $1 OFFSET $2",
                     limit, offset,
                 )
             return paginated_response(
@@ -404,6 +413,39 @@ def register_asn_routes(app, pool, audit_logger):
             if not row:
                 raise HTTPException(status_code=404, detail="ASN not found")
             return dict(row)
+
+    class DeployTargetItem(BaseModel):
+        target_type: str
+        target_id: int
+
+    class DeployTargetsUpdate(BaseModel):
+        targets: List[DeployTargetItem]
+
+    @router.get("/{asn_id}/targets")
+    async def get_deploy_targets(asn_id: int, current_user: dict = Depends(get_current_user)):
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT target_type, target_id FROM asn_deploy_targets WHERE asn_id = $1",
+                asn_id,
+            )
+            return {"targets": [dict(r) for r in rows]}
+
+    @router.put("/{asn_id}/targets")
+    async def update_deploy_targets(asn_id: int, req: DeployTargetsUpdate, current_user: dict = Depends(require_role("operator"))):
+        async with pool.acquire() as conn:
+            asn_row = await conn.fetchrow("SELECT id FROM asns WHERE id = $1", asn_id)
+            if not asn_row:
+                raise HTTPException(status_code=404, detail="ASN not found")
+            await conn.execute("DELETE FROM asn_deploy_targets WHERE asn_id = $1", asn_id)
+            for t in req.targets:
+                if t.target_type not in ("router", "group"):
+                    raise HTTPException(status_code=422, detail=f"Invalid target_type: {t.target_type}")
+                await conn.execute(
+                    "INSERT INTO asn_deploy_targets (asn_id, target_type, target_id) VALUES ($1, $2, $3)",
+                    asn_id, t.target_type, t.target_id,
+                )
+            await audit_logger.log(current_user["sub"], current_user["username"], "update_asn_targets", "asn", str(asn_id), role=current_user.get("role"))
+            return {"updated": True}
 
     @router.post("/{asn_id}/fetch")
     async def trigger_single_asn_fetch(asn_id: int, current_user: dict = Depends(require_role("operator"))):

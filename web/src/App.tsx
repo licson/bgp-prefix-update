@@ -10,6 +10,8 @@ import ASNManagement from './pages/ASNManagement'
 import ASNDetail from './pages/ASNDetail'
 import DiffViewer from './pages/DiffViewer'
 import RouterManagement from './pages/RouterManagement'
+import RouterDetail from './pages/RouterDetail'
+import DeviceGroups from './pages/DeviceGroups'
 import VaultManagement from './pages/VaultManagement'
 import Exclusions from './pages/Exclusions'
 import Schedule from './pages/Schedule'
@@ -53,6 +55,8 @@ function App() {
           <Route path="/asns/:asnId" element={<ProtectedRoute><ASNDetail /></ProtectedRoute>} />
           <Route path="/asns/:asnId/diff" element={<ProtectedRoute><DiffViewer /></ProtectedRoute>} />
           <Route path="/routers" element={<ProtectedRoute><RouterManagement /></ProtectedRoute>} />
+          <Route path="/routers/:id" element={<ProtectedRoute><RouterDetail /></ProtectedRoute>} />
+          <Route path="/device-groups" element={<ProtectedRoute><DeviceGroups /></ProtectedRoute>} />
           <Route path="/vault" element={<ProtectedRoute requiredRole="admin"><VaultManagement /></ProtectedRoute>} />
           <Route path="/exclusions" element={<ProtectedRoute><Exclusions /></ProtectedRoute>} />
           <Route path="/schedule" element={<ProtectedRoute><Schedule /></ProtectedRoute>} />

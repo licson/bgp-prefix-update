@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
@@ -13,6 +14,7 @@ import { useTaskStore } from '../store/tasks'
 import ConfigPreviewDialog from '../components/ConfigPreviewDialog'
 
 export default function RouterManagement() {
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const enqueue = useNotificationStore((s) => s.enqueue)
   const activeTasks = useTaskStore((s) => s.activeTasks)
@@ -22,6 +24,7 @@ export default function RouterManagement() {
   const [previewRouter, setPreviewRouter] = useState<{ id: number; name: string } | null>(null)
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(25)
+  const tableRef = useRef<HTMLDivElement>(null)
 
   const hasRunningForceUpdate = Object.values(activeTasks).some(
     (t) => t.type === 'force_update' && t.status !== 'succeeded' && t.status !== 'failed'
@@ -88,6 +91,7 @@ export default function RouterManagement() {
 
   const handleChangePage = (_: unknown, newPage: number) => {
     setPage(newPage)
+    setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
   }
 
   const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -128,13 +132,14 @@ export default function RouterManagement() {
         </Paper>
       )}
 
-      <TableContainer component={Paper}>
+      <TableContainer component={Paper} ref={tableRef}>
         <Table>
           <TableHead>
             <TableRow>
               <TableCell>Name</TableCell>
               <TableCell>Hostname</TableCell>
               <TableCell>Platform</TableCell>
+              <TableCell>Groups</TableCell>
               <TableCell>Dry Run</TableCell>
               <TableCell>Last Push</TableCell>
               <TableCell>Actions</TableCell>
@@ -142,12 +147,17 @@ export default function RouterManagement() {
           </TableHead>
           <TableBody>
             {routers.map((r: any) => (
-              <TableRow key={r.id}>
+              <TableRow
+                key={r.id}
+                onClick={() => navigate(`/routers/${r.id}`)}
+                sx={{ cursor: 'pointer', '&:hover': { backgroundColor: 'action.hover' } }}
+              >
                 <TableCell>{r.name}</TableCell>
                 <TableCell>{r.hostname}</TableCell>
                 <TableCell>{r.platform}</TableCell>
+                <TableCell>{r.groups || '-'}</TableCell>
                 <TableCell>
-                  <IconButton onClick={() => toggleDryRun.mutate({ id: r.id, dry_run: !r.dry_run })}>
+                  <IconButton onClick={(e) => { e.stopPropagation(); toggleDryRun.mutate({ id: r.id, dry_run: !r.dry_run }) }}>
                     {r.dry_run ? <ToggleOn color="primary" /> : <ToggleOff />}
                   </IconButton>
                 </TableCell>
@@ -158,7 +168,7 @@ export default function RouterManagement() {
                       color={r.last_push_result === 'success' ? 'success' : 'error'} />
                   )}
                 </TableCell>
-                <TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
                   {r.dry_run ? (
                     <IconButton
                       color="info"
@@ -183,7 +193,7 @@ export default function RouterManagement() {
             ))}
             {routers.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} align="center">No routers found</TableCell>
+                <TableCell colSpan={7} align="center">No routers found</TableCell>
               </TableRow>
             )}
           </TableBody>

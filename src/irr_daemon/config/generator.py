@@ -1,6 +1,6 @@
 import logging
 from pathlib import Path
-from typing import List, Dict
+from typing import List, Dict, Set
 from dataclasses import dataclass
 
 from jinja2 import Environment, FileSystemLoader
@@ -30,6 +30,14 @@ class AsnConfig:
 def _prefix_length(prefix: str) -> int:
     """Extract prefix length from CIDR notation (e.g. '10.0.0.0/8' -> 8)."""
     return int(prefix.split("/")[1])
+
+
+def compute_expected_prefix_list_names(asn_configs: List[AsnConfig]) -> Set[str]:
+    names: Set[str] = set()
+    for config in asn_configs:
+        names.add(config.naming_format_v4 % config.asn)
+        names.add(config.naming_format_v6 % config.asn)
+    return names
 
 
 class ConfigGenerator:
@@ -184,3 +192,16 @@ class ConfigGenerator:
         prefixes_by_asn: Dict[int, List[AggregatedPrefix]],
     ) -> str:
         return self.generate(platform, asn_configs, prefixes_by_asn)
+
+    @staticmethod
+    def generate_stale_removal(platform: str, stale_names: Set[str]) -> str:
+        if platform == "iosxr":
+            template = lambda name: f"no prefix-set {name}"
+        elif platform == "junos":
+            template = lambda name: f"delete policy-options policy-statement {name}"
+        elif platform == "eos":
+            template = lambda name: f"no {'ipv6' if name.endswith('-v6') else 'ip'} prefix-list {name}"
+        else:
+            return ""
+        lines = [template(name) for name in sorted(stale_names)]
+        return "\n".join(lines)

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,6 +9,9 @@ from typing import Optional
 from irr_daemon.web.auth import get_current_user, require_role
 from irr_daemon.web.tasks import get_task_manager
 from irr_daemon.web.pagination import paginated_response
+from irr_daemon.router.targets import get_asns_for_router
+from irr_daemon.router.deployer import RouterDeployer, RouterConnection
+from irr_daemon.config.generator import AsnConfig, compute_expected_prefix_list_names
 from irr_daemon.sync_runner import SyncRunner
 from irr_daemon.config import settings
 
@@ -51,15 +55,152 @@ async def _run_force_update_bg(pool, task_id: int, router_id: int, triggered_by:
         await task_manager.fail_task(task_id, error_msg)
 
 
+async def _run_router_scan_bg(pool, task_id: int, router_id: int, triggered_by: str):
+    task_manager = get_task_manager(pool)
+    await task_manager.start_task(task_id)
+    from irr_daemon.vault.manager import VaultManager
+    vault_key = settings.effective_vault_key
+    vault_manager = VaultManager(vault_key) if vault_key else None
+
+    try:
+        await task_manager.update_progress(task_id, 10, "Connecting to router...", step="connecting")
+
+        async with pool.acquire() as conn:
+            router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
+            if not router:
+                await task_manager.fail_task(task_id, "Router not found")
+                return
+            vault_row = await conn.fetchrow("SELECT * FROM vault_entries WHERE router_id = $1", router_id)
+
+        if not vault_manager or not vault_row:
+            await task_manager.fail_task(task_id, "No vault credentials for router")
+            return
+
+        encrypted = {"password": vault_row.get("encrypted_password"), "private_key": vault_row.get("encrypted_private_key")}
+        decrypted = vault_manager.retrieve(encrypted)
+        conn_info = RouterConnection(
+            hostname=router["hostname"], port=router["port"],
+            username=vault_row.get("username", ""),
+            password=decrypted.get("password"), private_key=decrypted.get("private_key"),
+        )
+        VaultManager.discard(decrypted)
+
+        await task_manager.update_progress(task_id, 30, "Discovering prefix lists...", step="scanning")
+
+        deployer = RouterDeployer()
+        discovered = await deployer.discover_prefix_lists(router["platform"], conn_info)
+
+        await task_manager.update_progress(task_id, 60, "Computing expected names...", step="comparing")
+
+        async with pool.acquire() as conn:
+            asns = await get_asns_for_router(conn, router_id)
+        asn_configs = [AsnConfig(asn=a["asn"], naming_format_v4=a.get("naming_format_v4", "AS%d-PO"), naming_format_v6=a.get("naming_format_v6", "AS%d-PO-v6")) for a in asns]
+        expected = compute_expected_prefix_list_names(asn_configs)
+        stale = discovered - expected
+
+        await task_manager.update_progress(task_id, 80, "Storing scan results...", step="storing")
+
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "INSERT INTO router_prefix_list_scans (router_id, managed_count, stale_count, stale_names, scanned_at) "
+                "VALUES ($1, $2, $3, $4, $5) "
+                "ON CONFLICT (router_id) DO UPDATE SET "
+                "managed_count = $2, stale_count = $3, stale_names = $4, scanned_at = $5, error_message = NULL",
+                router_id, len(expected), len(stale), json.dumps(list(stale)), datetime.utcnow(),
+            )
+
+        await task_manager.complete_task(task_id, {
+            "managed_count": len(expected), "stale_count": len(stale), "stale_names": list(stale),
+        })
+    except Exception as e:
+        log.error("Router scan task %d failed: %s", task_id, e, exc_info=True)
+        try:
+            async with pool.acquire() as conn:
+                await conn.execute(
+                    "INSERT INTO router_prefix_list_scans (router_id, managed_count, stale_count, stale_names, scanned_at, error_message) "
+                    "VALUES ($1, 0, 0, '[]', $2, $3) "
+                    "ON CONFLICT (router_id) DO UPDATE SET error_message = $3",
+                    router_id, datetime.utcnow(), str(e),
+                )
+        except Exception:
+            pass
+        await task_manager.fail_task(task_id, str(e))
+
+
+async def _run_remove_stale_bg(pool, task_id: int, router_id: int, triggered_by: str):
+    task_manager = get_task_manager(pool)
+    await task_manager.start_task(task_id)
+    from irr_daemon.vault.manager import VaultManager
+    vault_key = settings.effective_vault_key
+    vault_manager = VaultManager(vault_key) if vault_key else None
+
+    try:
+        await task_manager.update_progress(task_id, 10, "Connecting to router...", step="connecting")
+
+        async with pool.acquire() as conn:
+            router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
+            if not router:
+                await task_manager.fail_task(task_id, "Router not found")
+                return
+            vault_row = await conn.fetchrow("SELECT * FROM vault_entries WHERE router_id = $1", router_id)
+
+        if not vault_manager or not vault_row:
+            await task_manager.fail_task(task_id, "No vault credentials for router")
+            return
+
+        encrypted = {"password": vault_row.get("encrypted_password"), "private_key": vault_row.get("encrypted_private_key")}
+        decrypted = vault_manager.retrieve(encrypted)
+        conn_info = RouterConnection(
+            hostname=router["hostname"], port=router["port"],
+            username=vault_row.get("username", ""),
+            password=decrypted.get("password"), private_key=decrypted.get("private_key"),
+        )
+        VaultManager.discard(decrypted)
+
+        await task_manager.update_progress(task_id, 30, "Discovering stale prefix lists...", step="scanning")
+
+        async with pool.acquire() as conn:
+            asns = await get_asns_for_router(conn, router_id)
+        asn_configs = [AsnConfig(asn=a["asn"], naming_format_v4=a.get("naming_format_v4", "AS%d-PO"), naming_format_v6=a.get("naming_format_v6", "AS%d-PO-v6")) for a in asns]
+        expected = compute_expected_prefix_list_names(asn_configs)
+
+        deployer = RouterDeployer()
+        result = await deployer.push_config_with_cleanup(
+            router_id=router_id, config_text="",
+            platform=router["platform"], conn_info=conn_info,
+            expected_names=expected, dry_run=False,
+        )
+
+        await task_manager.update_progress(task_id, 80, "Updating scan record...", step="storing")
+
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "INSERT INTO router_prefix_list_scans (router_id, managed_count, stale_count, stale_names, scanned_at) "
+                "VALUES ($1, $2, $3, $4, $5) "
+                "ON CONFLICT (router_id) DO UPDATE SET "
+                "managed_count = $2, stale_count = $3, stale_names = $4, scanned_at = $5, error_message = NULL",
+                router_id, len(expected), result.stale_count, json.dumps(result.stale_names or []), datetime.utcnow(),
+            )
+
+        if result.success:
+            await task_manager.complete_task(task_id, {
+                "stale_removed": result.stale_count, "stale_names": result.stale_names,
+            })
+        else:
+            await task_manager.fail_task(task_id, result.error or "Stale removal failed")
+    except Exception as e:
+        log.error("Remove stale task %d failed: %s", task_id, e, exc_info=True)
+        await task_manager.fail_task(task_id, str(e))
+
+
 async def _build_router_config(pool, router_id: int) -> str:
     from irr_daemon.merge.aggregate import AggregatedPrefix
-    from irr_daemon.config.generator import AsnConfig
 
     async with pool.acquire() as conn:
         router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
         if not router:
             raise HTTPException(status_code=404, detail="Router not found")
-        asns = await conn.fetch("SELECT * FROM asns WHERE enabled = true")
+        asns = await get_asns_for_router(conn, router_id)
 
     if not asns:
         return ""
@@ -112,6 +253,13 @@ def register_router_routes(app, pool, audit_logger):
         platform: str
         dry_run: bool = True
 
+    class RouterUpdate(BaseModel):
+        name: Optional[str] = None
+        hostname: Optional[str] = None
+        port: Optional[int] = None
+        platform: Optional[str] = None
+        dry_run: Optional[bool] = None
+
     @router.get("")
     async def list_routers(
         limit: int = 25,
@@ -130,8 +278,19 @@ def register_router_routes(app, pool, audit_logger):
                 "SELECT * FROM routers ORDER BY name LIMIT $1 OFFSET $2",
                 limit, offset,
             )
+            items = []
+            for r in rows:
+                group_rows = await conn.fetch(
+                    "SELECT dg.name FROM device_groups dg "
+                    "JOIN router_group_members rgm ON dg.id = rgm.group_id "
+                    "WHERE rgm.router_id = $1 ORDER BY dg.name",
+                    r["id"],
+                )
+                rd = dict(r)
+                rd["groups"] = ", ".join(g["name"] for g in group_rows) if group_rows else None
+                items.append(rd)
             return paginated_response(
-                items=[dict(r) for r in rows],
+                items=items,
                 total=total_row["cnt"] if total_row else 0,
                 limit=limit,
                 offset=offset,
@@ -148,6 +307,29 @@ def register_router_routes(app, pool, audit_logger):
             )
             await audit_logger.log(current_user["sub"], current_user["username"], "create_router", "router", str(row["id"]), role=current_user.get("role"))
             return {"id": row["id"], "name": req.name}
+
+    @router.put("/{router_id}")
+    async def update_router(router_id: int, req: RouterUpdate, current_user: dict = Depends(require_role("operator"))):
+        fields = []
+        values = []
+        idx = 1
+        for field, value in req.model_dump(exclude_none=True).items():
+            if field in ("name", "hostname", "port", "platform", "dry_run"):
+                fields.append(f"{field} = ${idx}")
+                values.append(value)
+                idx += 1
+        if not fields:
+            raise HTTPException(status_code=400, detail="No fields to update")
+        fields.append(f"updated_at = ${idx}")
+        values.append(datetime.utcnow())
+        values.append(router_id)
+        query = f"UPDATE routers SET {', '.join(fields)} WHERE id = ${idx + 1}"
+        async with pool.acquire() as conn:
+            result = await conn.execute(query, *values)
+            if result == "UPDATE 0":
+                raise HTTPException(status_code=404, detail="Router not found")
+            await audit_logger.log(current_user["sub"], current_user["username"], "update_router", "router", str(router_id), role=current_user.get("role"))
+            return {"updated": True}
 
     @router.delete("/{router_id}")
     async def delete_router(router_id: int, current_user: dict = Depends(require_role("operator"))):
@@ -198,6 +380,52 @@ def register_router_routes(app, pool, audit_logger):
         task_id = await task_manager.create_task("force_update", triggered_by=current_user["username"])
         asyncio.create_task(_run_force_update_bg(pool, task_id, router_id, current_user["username"]))
         await audit_logger.log(current_user["sub"], current_user["username"], "force_update", "router", str(router_id), role=current_user.get("role"))
+        return {"task_id": task_id}
+
+    @router.post("/{router_id}/scan")
+    async def scan_router(router_id: int, current_user: dict = Depends(require_role("operator"))):
+        async with pool.acquire() as conn:
+            router = await conn.fetchrow("SELECT id FROM routers WHERE id = $1", router_id)
+            if not router:
+                raise HTTPException(status_code=404, detail="Router not found")
+        task_id = await task_manager.create_task("router_scan", triggered_by=current_user["username"])
+        asyncio.create_task(_run_router_scan_bg(pool, task_id, router_id, current_user["username"]))
+        await audit_logger.log(current_user["sub"], current_user["username"], "scan_router", "router", str(router_id), role=current_user.get("role"))
+        return {"task_id": task_id}
+
+    @router.get("/{router_id}/stale-preview")
+    async def stale_preview(router_id: int, current_user: dict = Depends(get_current_user)):
+        async with pool.acquire() as conn:
+            scan = await conn.fetchrow(
+                "SELECT stale_names, stale_count, scanned_at FROM router_prefix_list_scans WHERE router_id = $1",
+                router_id,
+            )
+            router = await conn.fetchrow("SELECT platform FROM routers WHERE id = $1", router_id)
+            if not router:
+                raise HTTPException(status_code=404, detail="Router not found")
+        if not scan or not scan["stale_names"]:
+            return {"preview": "", "stale_count": 0, "scanned_at": None}
+        from irr_daemon.config.generator import ConfigGenerator
+        gen = ConfigGenerator()
+        platform = router["platform"]
+        removal_commands = gen.generate_stale_removal(platform, scan["stale_names"])
+        return {
+            "preview": removal_commands,
+            "stale_count": scan["stale_count"],
+            "scanned_at": scan["scanned_at"].isoformat() if scan["scanned_at"] else None,
+        }
+
+    @router.post("/{router_id}/remove-stale")
+    async def remove_stale(router_id: int, current_user: dict = Depends(require_role("operator"))):
+        async with pool.acquire() as conn:
+            router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
+            if not router:
+                raise HTTPException(status_code=404, detail="Router not found")
+        if router["dry_run"]:
+            raise HTTPException(status_code=400, detail="Router is in dry-run mode. Use GET stale-preview to view removal commands.")
+        task_id = await task_manager.create_task("remove_stale", triggered_by=current_user["username"])
+        asyncio.create_task(_run_remove_stale_bg(pool, task_id, router_id, current_user["username"]))
+        await audit_logger.log(current_user["sub"], current_user["username"], "remove_stale", "router", str(router_id), role=current_user.get("role"))
         return {"task_id": task_id}
 
     app.include_router(router)

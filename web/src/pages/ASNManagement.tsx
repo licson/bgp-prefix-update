@@ -1,11 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Button, Dialog, DialogTitle, DialogContent, TextField, DialogActions,
   Paper, Typography, Chip, IconButton, CircularProgress, Alert,
-  Autocomplete, TablePagination,
+  Autocomplete, TablePagination, Switch, FormControlLabel, Box,
 } from '@mui/material'
 import { Delete, Add } from '@mui/icons-material'
 import api from '../api/client'
@@ -18,9 +18,13 @@ export default function ASNManagement() {
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ asn: 0, as_set: '', irr_sources: '', max_prefix_length_v4: 24, max_prefix_length_v6: 48 })
   const [irrSources, setIrrSources] = useState<string[]>([])
+  const [deployAll, setDeployAll] = useState(true)
+  const [targetRouters, setTargetRouters] = useState<number[]>([])
+  const [targetGroups, setTargetGroups] = useState<number[]>([])
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(25)
   const [search, setSearch] = useState('')
+  const tableRef = useRef<HTMLDivElement>(null)
   const [debouncedSearch, setDebouncedSearch] = useState('')
 
   useEffect(() => {
@@ -36,6 +40,9 @@ export default function ASNManagement() {
   function resetForm() {
     setForm({ asn: 0, as_set: '', irr_sources: '', max_prefix_length_v4: 24, max_prefix_length_v6: 48 })
     setIrrSources([])
+    setDeployAll(true)
+    setTargetRouters([])
+    setTargetGroups([])
   }
 
   const { data, isLoading, isError, error } = useQuery({
@@ -51,12 +58,32 @@ export default function ASNManagement() {
   const asns = data?.items ?? []
   const total = data?.total ?? 0
 
+  const { data: routersList } = useQuery({
+    queryKey: ['routers-all'],
+    queryFn: () => api.get('/routers?limit=500').then((r) => r.data?.items ?? []),
+    enabled: open && !deployAll,
+  })
+
+  const { data: groupsList } = useQuery({
+    queryKey: ['device-groups-all'],
+    queryFn: () => api.get('/device-groups?limit=500').then((r) => r.data?.items ?? []),
+    enabled: open && !deployAll,
+  })
+
   const createMutation = useMutation({
     mutationFn: () => api.post('/asns', {
       ...form,
       irr_sources: irrSources.length > 0 ? irrSources.join(',') : null,
     }),
-    onSuccess: () => {
+    onSuccess: async (res) => {
+      const asnId = res.data.id
+      if (!deployAll && (targetRouters.length > 0 || targetGroups.length > 0)) {
+        const targets = [
+          ...targetRouters.map((rid) => ({ target_type: 'router', target_id: rid })),
+          ...targetGroups.map((gid) => ({ target_type: 'group', target_id: gid })),
+        ]
+        await api.put(`/asns/${asnId}/targets`, { targets })
+      }
       queryClient.invalidateQueries({ queryKey: ['asns'] })
       setOpen(false)
       enqueue('ASN created successfully', 'success')
@@ -79,6 +106,7 @@ export default function ASNManagement() {
 
   const handleChangePage = (_: unknown, newPage: number) => {
     setPage(newPage)
+    setTimeout(() => tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0)
   }
 
   const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -117,13 +145,14 @@ export default function ASNManagement() {
           sx={{ minWidth: 250 }}
         />
       </div>
-      <TableContainer component={Paper}>
+      <TableContainer component={Paper} ref={tableRef}>
         <Table>
           <TableHead>
             <TableRow>
               <TableCell>ASN</TableCell>
               <TableCell>AS-SET</TableCell>
               <TableCell>Sources</TableCell>
+              <TableCell>Targeting</TableCell>
               <TableCell>Max V4</TableCell>
               <TableCell>Max V6</TableCell>
               <TableCell>Enabled</TableCell>
@@ -140,6 +169,7 @@ export default function ASNManagement() {
                 <TableCell>AS{a.asn}</TableCell>
                 <TableCell>{a.as_set}</TableCell>
                 <TableCell>{a.irr_sources || 'all'}</TableCell>
+                <TableCell><Chip label={a.has_targets ? 'Custom' : 'All routers'} size="small" color={a.has_targets ? 'info' : 'default'} /></TableCell>
                 <TableCell>/{a.max_prefix_length_v4}</TableCell>
                 <TableCell>/{a.max_prefix_length_v6}</TableCell>
                 <TableCell><Chip label={a.enabled ? 'Yes' : 'No'} color={a.enabled ? 'success' : 'default'} /></TableCell>
@@ -152,7 +182,7 @@ export default function ASNManagement() {
             ))}
             {asns.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} align="center">No ASNs found</TableCell>
+                <TableCell colSpan={8} align="center">No ASNs found</TableCell>
               </TableRow>
             )}
           </TableBody>
@@ -168,7 +198,7 @@ export default function ASNManagement() {
         />
       </TableContainer>
 
-      <Dialog open={open} onClose={() => { setOpen(false); resetForm() }}>
+      <Dialog open={open} onClose={() => { setOpen(false); resetForm() }} maxWidth="sm" fullWidth>
         <DialogTitle>Add ASN</DialogTitle>
         <DialogContent>
           <TextField fullWidth label="ASN" type="number" margin="dense"
@@ -198,6 +228,45 @@ export default function ASNManagement() {
             onChange={(e) => setForm({ ...form, max_prefix_length_v4: parseInt(e.target.value) || 24 })} />
           <TextField fullWidth label="Max Prefix Length V6" type="number" margin="dense" defaultValue={48}
             onChange={(e) => setForm({ ...form, max_prefix_length_v6: parseInt(e.target.value) || 48 })} />
+
+          <FormControlLabel
+            control={<Switch checked={deployAll} onChange={(e) => setDeployAll(e.target.checked)} />}
+            label="Deploy to all routers (default)"
+            sx={{ mt: 2 }}
+          />
+
+          {!deployAll && (
+            <Box sx={{ mt: 1 }}>
+              <Typography variant="subtitle2" sx={{ mb: 1 }}>Target Routers</Typography>
+              <Autocomplete
+                multiple
+                options={routersList || []}
+                getOptionLabel={(opt: any) => `${opt.name} (${opt.hostname})`}
+                value={(routersList || []).filter((r: any) => targetRouters.includes(r.id))}
+                onChange={(_e, newVal) => setTargetRouters((newVal || []).map((r: any) => r.id))}
+                renderTags={(value, getTagProps) =>
+                  value.map((option, index) => (
+                    <Chip variant="outlined" label={option.name} {...getTagProps({ index })} key={option.id} />
+                  ))
+                }
+                renderInput={(params) => <TextField {...params} label="Select routers" margin="dense" />}
+              />
+              <Typography variant="subtitle2" sx={{ mt: 2, mb: 1 }}>Target Groups</Typography>
+              <Autocomplete
+                multiple
+                options={groupsList || []}
+                getOptionLabel={(opt: any) => opt.name}
+                value={(groupsList || []).filter((g: any) => targetGroups.includes(g.id))}
+                onChange={(_e, newVal) => setTargetGroups((newVal || []).map((g: any) => g.id))}
+                renderTags={(value, getTagProps) =>
+                  value.map((option, index) => (
+                    <Chip variant="outlined" label={option.name} {...getTagProps({ index })} key={option.id} />
+                  ))
+                }
+                renderInput={(params) => <TextField {...params} label="Select groups" margin="dense" />}
+              />
+            </Box>
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => { setOpen(false); resetForm() }}>Cancel</Button>

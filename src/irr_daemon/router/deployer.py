@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from typing import Optional, List, Dict, Any
+import re
+from typing import Optional, List, Dict, Any, Set
 from dataclasses import dataclass
 
 log = logging.getLogger(__name__)
@@ -22,12 +23,32 @@ class PushResult:
     dry_run: bool
     diff: Optional[str] = None
     error: Optional[str] = None
+    stale_count: int = 0
+    stale_names: Optional[List[str]] = None
 
 
 PLATFORM_MAP = {
     "iosxr": "cisco_iosxr",
     "junos": "juniper_junos",
     "eos": "arista_eos",
+}
+
+DISCOVERY_COMMANDS = {
+    "iosxr": "sh run | include prefix-set | include AS[0-9]+-PO | utility no-more",
+    "junos": "show configuration policy-options | grep policy-statement | match AS[0-9]+-PO | no-more",
+    "eos": "sh run | include (ip|ipv6) prefix-list AS[0-9]+-PO",
+}
+
+DISCOVERY_PATTERNS = {
+    "iosxr": re.compile(r"prefix-set\s+(AS\d+-PO(?:-v6)?)"),
+    "junos": re.compile(r"policy-statement\s+(AS\d+-PO(?:-v6)?);"),
+    "eos": re.compile(r"(?:ip|ipv6)\s+prefix-list\s+(AS\d+-PO(?:-v6)?)"),
+}
+
+STALE_REMOVAL_TEMPLATES = {
+    "iosxr": lambda name: f"no prefix-set {name}",
+    "junos": lambda name: f"delete policy-options policy-statement {name}",
+    "eos": lambda name: f"no {'ipv6' if name.endswith('-v6') else 'ip'} prefix-list {name}",
 }
 
 class RouterDeployer:
@@ -85,6 +106,138 @@ class RouterDeployer:
         except ImportError:
             log.warning("scrapli not installed; using mock SSH")
             return None
+
+    async def _run_command(self, platform: str, driver: Any, command: str) -> str:
+        try:
+            if platform == "junos":
+                result = await driver.send_command(command)
+                return result.result if hasattr(result, "result") else str(result)
+            result = await driver.send_command(command)
+            return result.result if hasattr(result, "result") else str(result)
+        except Exception as e:
+            log.warning("Command failed on %s: %s", platform, e)
+            return ""
+
+    async def discover_prefix_lists(self, platform: str, conn_info: RouterConnection) -> Set[str]:
+        """SSH to a router, run the platform-specific show command, and return discovered prefix list names."""
+        names: Set[str] = set()
+        try:
+            driver = await self._get_connection(platform, 0, conn_info)
+            if not driver:
+                return names
+            await driver.open()
+            command = DISCOVERY_COMMANDS.get(platform)
+            if not command:
+                log.warning("No discovery command for platform %s", platform)
+                await driver.close()
+                return names
+            output = await self._run_command(platform, driver, command)
+            pattern = DISCOVERY_PATTERNS.get(platform)
+            if pattern:
+                for match in pattern.finditer(output):
+                    names.add(match.group(1))
+            await driver.close()
+        except Exception as e:
+            log.error("Prefix list discovery failed for %s: %s", conn_info.hostname, e)
+            raise
+        return names
+
+    @staticmethod
+    def generate_stale_removal_block(platform: str, stale_names: Set[str]) -> str:
+        lines = []
+        tmpl = STALE_REMOVAL_TEMPLATES.get(platform)
+        if not tmpl:
+            return ""
+        for name in sorted(stale_names):
+            lines.append(tmpl(name))
+        return "\n".join(lines)
+
+    async def push_config_with_cleanup(
+        self,
+        router_id: int,
+        config_text: str,
+        platform: str,
+        conn_info: RouterConnection,
+        expected_names: Set[str],
+        dry_run: bool = False,
+    ) -> PushResult:
+        """Push config with stale prefix list cleanup in a single SSH session."""
+        log.info("Pushing config with cleanup to router %d (%s) dry_run=%s", router_id, conn_info.hostname, dry_run)
+
+        if dry_run:
+            return PushResult(
+                router_id=router_id,
+                success=True,
+                dry_run=True,
+                diff=config_text,
+            )
+
+        try:
+            driver = await self._get_connection(platform, router_id, conn_info)
+            if not driver:
+                return PushResult(
+                    router_id=router_id, success=True, dry_run=False,
+                    diff="(mock) config applied",
+                )
+
+            await driver.open()
+
+            stale_names: Set[str] = set()
+            command = DISCOVERY_COMMANDS.get(platform)
+            if command:
+                output = await self._run_command(platform, driver, command)
+                pattern = DISCOVERY_PATTERNS.get(platform)
+                if pattern:
+                    discovered = {m.group(1) for m in pattern.finditer(output)}
+                    stale_names = discovered - expected_names
+
+            removal_block = self.generate_stale_removal_block(platform, stale_names)
+            combined_config = removal_block + "\n" + config_text if removal_block else config_text
+
+            if platform == "iosxr":
+                result = await driver.send_configs(combined_config.splitlines())
+                if result.failed:
+                    raise RuntimeError(result.result)
+                commit_result = await driver.send_configs(["commit"])
+                if commit_result.failed:
+                    raise RuntimeError(commit_result.result)
+                diff = commit_result.result
+            elif platform == "junos":
+                await driver.send_command("configure")
+                driver.channel.write(channel_input="load merge terminal")
+                driver.channel.send_return()
+                for line in combined_config.splitlines():
+                    driver.channel.write(channel_input=line)
+                    driver.channel.send_return()
+                    await asyncio.sleep(0.05)
+                driver.channel.write(channel_input="\x04")
+                driver.channel.send_return()
+                _ = await driver.channel._read_until_prompt()
+                driver.channel.write(channel_input="commit and-quit")
+                driver.channel.send_return()
+                await asyncio.sleep(3)
+                diff = (await driver.channel.read()).decode()
+            elif platform == "eos":
+                result = await driver.send_configs(combined_config.splitlines(), eager=True)
+                if result.failed:
+                    raise RuntimeError(result.result)
+                commit_result = await driver.send_command("write memory")
+                diff = commit_result.result
+            else:
+                raise ValueError(f"Unsupported platform: {platform}")
+
+            await driver.close()
+            return PushResult(
+                router_id=router_id, success=True, dry_run=False, diff=diff,
+                stale_count=len(stale_names), stale_names=list(stale_names) if stale_names else None,
+            )
+
+        except Exception as e:
+            log.error("Router push with cleanup failed for router %d: %s", router_id, e)
+            return PushResult(
+                router_id=router_id, success=False, dry_run=False, error=str(e),
+                stale_count=len(stale_names) if 'stale_names' in dir() else 0,
+            )
 
     async def push_config(
         self,

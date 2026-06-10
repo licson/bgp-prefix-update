@@ -7,8 +7,9 @@ from irr_daemon.irr.fetcher import IRRFetcher, FetchResult
 from irr_daemon.rpki.client import RoutinatorClient
 from irr_daemon.merge.merger import PrefixMerger, MergedPrefix
 from irr_daemon.merge.aggregate import aggregate_prefixes, AggregatedPrefix
-from irr_daemon.config.generator import ConfigGenerator, AsnConfig
+from irr_daemon.config.generator import ConfigGenerator, AsnConfig, compute_expected_prefix_list_names
 from irr_daemon.router.deployer import RouterDeployer, RouterConnection, PushResult
+from irr_daemon.router.targets import get_asns_for_router
 from irr_daemon.sync.history import record_prefix_changes
 from irr_daemon.web.notifications import NotificationService
 from irr_daemon.vault.manager import VaultManager, VaultError
@@ -162,7 +163,6 @@ class SyncRunner:
 
         async with self.pool.acquire() as conn:
             routers = await conn.fetch("SELECT * FROM routers WHERE enabled = true")
-            asns = await conn.fetch("SELECT * FROM asns WHERE enabled = true")
 
         # Insert sync_run row
         async with self.pool.acquire() as conn:
@@ -181,6 +181,9 @@ class SyncRunner:
             if progress_cb:
                 await progress_cb(idx, composite_total, f"Connecting to {router_name} ({idx}/{total_routers})", step="connecting")
             try:
+                async with self.pool.acquire() as conn:
+                    asns = await get_asns_for_router(conn, router["id"])
+
                 prefixes_by_asn: dict = {}
                 asn_configs = []
                 if asns:
@@ -218,6 +221,7 @@ class SyncRunner:
                 config_text = self.config_generator.generate(
                     platform, asn_configs, prefixes_by_asn
                 )
+                expected_names = compute_expected_prefix_list_names(asn_configs)
 
                 # Retrieve vault credentials
                 conn_info = None
@@ -253,6 +257,7 @@ class SyncRunner:
                         "platform": platform,
                         "conn_info": conn_info,
                         "dry_run": router["dry_run"],
+                        "expected_names": expected_names,
                     })
                 else:
                     log.warning("No vault credentials for router %s; skipping", router["name"])
@@ -267,11 +272,12 @@ class SyncRunner:
             await progress_cb(total_routers, composite_total, f"Pushing to {len(router_configs)} routers...", step="pushing")
 
         push_tasks = [
-            asyncio.create_task(self.deployer.push_config(
+            asyncio.create_task(self.deployer.push_config_with_cleanup(
                 router_id=rc["router_id"],
                 config_text=rc["config_text"],
                 platform=rc["platform"],
                 conn_info=rc["conn_info"],
+                expected_names=rc["expected_names"],
                 dry_run=rc.get("dry_run", False),
             ))
             for rc in router_configs
@@ -344,7 +350,7 @@ class SyncRunner:
             await progress_cb(0, 1, "Connecting to router...")
         async with self.pool.acquire() as conn:
             router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
-            asns = await conn.fetch("SELECT * FROM asns WHERE enabled = true")
+            asns = await get_asns_for_router(conn, router_id)
 
         if not router:
             return {"error": "Router not found"}
@@ -377,6 +383,8 @@ class SyncRunner:
                     max_prefix_length_v4=a.get("max_prefix_length_v4", 24),
                     max_prefix_length_v6=a.get("max_prefix_length_v6", 48),
                 ))
+
+        expected_names = compute_expected_prefix_list_names(asn_configs)
 
         platform = router["platform"]
         config_text = self.config_generator.generate(
@@ -424,11 +432,12 @@ class SyncRunner:
         if not conn_info:
             return {"error": "No vault credentials for router"}
 
-        result = await self.deployer.push_config(
+        result = await self.deployer.push_config_with_cleanup(
             router_id=router["id"],
             config_text=config_text,
             platform=platform,
             conn_info=conn_info,
+            expected_names=expected_names,
             dry_run=False,
         )
 
