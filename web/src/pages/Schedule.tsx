@@ -29,7 +29,7 @@ export default function Schedule() {
 
   const { data: recentTasks = [] } = useQuery({
     queryKey: ['tasks'],
-    queryFn: () => api.get('/tasks?task_type=fetch&limit=5').then((r) => r.data),
+    queryFn: () => api.get('/tasks?limit=5').then((r) => r.data),
     refetchInterval: hasRunning ? 3000 : false,
   })
 
