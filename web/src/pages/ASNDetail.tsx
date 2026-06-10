@@ -1,22 +1,34 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   Paper, Typography, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Chip, CircularProgress, Alert, Button,
-  Box, TablePagination, Grid,
+  Box, TablePagination, Grid, TextField, Switch, LinearProgress,
+  IconButton,
 } from '@mui/material'
-import { ArrowBack } from '@mui/icons-material'
+import { ArrowBack, Edit, Cancel, Save } from '@mui/icons-material'
 import api from '../api/client'
+import { useAuthStore } from '../store/auth'
+import { useTaskStore } from '../store/tasks'
+import { useNotificationStore } from '../store/notifications'
 
 export default function ASNDetail() {
   const { asnId } = useParams()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const userRole = useAuthStore((s) => s.role)
+  const isOperator = userRole === 'operator' || userRole === 'admin'
+  const enqueue = useNotificationStore((s) => s.enqueue)
+  const activeTasks = useTaskStore((s) => s.activeTasks)
+  const subscribe = useTaskStore((s) => s.subscribe)
 
   const [prefixPage, setPrefixPage] = useState(0)
   const [prefixRowsPerPage, setPrefixRowsPerPage] = useState(50)
   const [historyPage, setHistoryPage] = useState(0)
   const [historyRowsPerPage, setHistoryRowsPerPage] = useState(25)
+  const [editing, setEditing] = useState(false)
+  const [editForm, setEditForm] = useState<any>({})
 
   const {
     data: asn,
@@ -68,6 +80,50 @@ export default function ASNDetail() {
     enabled: !!asnId,
   })
 
+  const updateMutation = useMutation({
+    mutationFn: (data: any) => api.put(`/asns/${asnId}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['asn', asnId] })
+      setEditing(false)
+      enqueue('ASN configuration updated', 'success')
+    },
+    onError: (err: any) => {
+      enqueue(err?.response?.data?.detail || 'Failed to update ASN', 'error')
+    },
+  })
+
+  const fetchMutation = useMutation({
+    mutationFn: () => api.post(`/asns/${asnId}/fetch`),
+    onSuccess: (response: any) => {
+      subscribe(response.data.task_id, 'fetch_single')
+      enqueue('Per-ASN fetch started', 'info')
+      queryClient.invalidateQueries({ queryKey: ['asn-status', asnId] })
+    },
+    onError: (err: any) => {
+      enqueue(err?.response?.data?.detail || 'Fetch failed to start', 'error')
+    },
+  })
+
+  const pushMutation = useMutation({
+    mutationFn: () => api.post(`/asns/${asnId}/push`),
+    onSuccess: (response: any) => {
+      subscribe(response.data.task_id, 'push_single')
+      enqueue('Per-ASN push started', 'info')
+    },
+    onError: (err: any) => {
+      enqueue(err?.response?.data?.detail || 'Push failed to start', 'error')
+    },
+  })
+
+  const hasRunningFetch = Object.values(activeTasks).some(
+    (t) => t.type === 'fetch_single' && t.status !== 'succeeded' && t.status !== 'failed'
+  )
+  const hasRunningPush = Object.values(activeTasks).some(
+    (t) => t.type === 'push_single' && t.status !== 'succeeded' && t.status !== 'failed'
+  )
+  const fetchTask = Object.values(activeTasks).find((t) => t.type === 'fetch_single')
+  const pushTask = Object.values(activeTasks).find((t) => t.type === 'push_single')
+
   if (asnLoading || statusLoading || prefixesLoading || historyLoading) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', padding: '2rem' }}>
@@ -96,6 +152,38 @@ export default function ASNDetail() {
     NotFound: 'warning',
   }
 
+  const startEditing = () => {
+    setEditForm({
+      as_set: asn?.as_set || '',
+      irr_sources: asn?.irr_sources || '',
+      max_prefix_length_v4: asn?.max_prefix_length_v4 ?? 24,
+      max_prefix_length_v6: asn?.max_prefix_length_v6 ?? 48,
+      naming_format_v4: asn?.naming_format_v4 || 'AS%d-PO',
+      naming_format_v6: asn?.naming_format_v6 || 'AS%d-PO-v6',
+      enabled: asn?.enabled ?? true,
+    })
+    setEditing(true)
+  }
+
+  const cancelEditing = () => {
+    setEditing(false)
+  }
+
+  const saveEditing = () => {
+    const payload: Record<string, any> = {}
+    const fields = ['as_set', 'irr_sources', 'max_prefix_length_v4', 'max_prefix_length_v6', 'naming_format_v4', 'naming_format_v6', 'enabled']
+    for (const f of fields) {
+      if (editForm[f] !== (asn as any)?.[f]) {
+        payload[f] = editForm[f]
+      }
+    }
+    if (Object.keys(payload).length === 0) {
+      setEditing(false)
+      return
+    }
+    updateMutation.mutate(payload)
+  }
+
   return (
     <div>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
@@ -107,42 +195,114 @@ export default function ASNDetail() {
 
       {/* Overview Card */}
       <Paper sx={{ p: 2, mb: 2 }}>
-        <Typography variant="h6" gutterBottom>Overview</Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+          <Typography variant="h6">Overview</Typography>
+          {isOperator && !editing && (
+            <Button size="small" startIcon={<Edit />} onClick={startEditing}>Edit</Button>
+          )}
+        </Box>
         <Grid container>
           <Grid xs={12} md={6} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>AS-SET</Typography>
-            <Typography variant="body1">{asn?.as_set || '—'}</Typography>
+            {editing ? (
+              <TextField size="small" fullWidth value={editForm.as_set}
+                onChange={(e) => setEditForm({ ...editForm, as_set: e.target.value })} />
+            ) : (
+              <Typography variant="body1">{asn?.as_set || '—'}</Typography>
+            )}
           </Grid>
           <Grid xs={12} md={6} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>IRR Sources</Typography>
-            <Typography variant="body1">{asn?.irr_sources || 'all'}</Typography>
+            {editing ? (
+              <TextField size="small" fullWidth value={editForm.irr_sources}
+                onChange={(e) => setEditForm({ ...editForm, irr_sources: e.target.value })}
+                helperText="Comma-separated (e.g. RADB,RIPE)" />
+            ) : (
+              <Typography variant="body1">{asn?.irr_sources || 'all'}</Typography>
+            )}
           </Grid>
           <Grid xs={12} md={6} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Max Prefix Length V4</Typography>
-            <Typography variant="body1">/{asn?.max_prefix_length_v4}</Typography>
+            {editing ? (
+              <TextField size="small" type="number" value={editForm.max_prefix_length_v4}
+                inputProps={{ min: 1, max: 32 }}
+                onChange={(e) => setEditForm({ ...editForm, max_prefix_length_v4: parseInt(e.target.value) || 24 })} />
+            ) : (
+              <Typography variant="body1">/{asn?.max_prefix_length_v4}</Typography>
+            )}
           </Grid>
           <Grid xs={12} md={6} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Max Prefix Length V6</Typography>
-            <Typography variant="body1">/{asn?.max_prefix_length_v6}</Typography>
+            {editing ? (
+              <TextField size="small" type="number" value={editForm.max_prefix_length_v6}
+                inputProps={{ min: 1, max: 128 }}
+                onChange={(e) => setEditForm({ ...editForm, max_prefix_length_v6: parseInt(e.target.value) || 48 })} />
+            ) : (
+              <Typography variant="body1">/{asn?.max_prefix_length_v6}</Typography>
+            )}
           </Grid>
           <Grid xs={12} md={6} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Naming Format V4</Typography>
-            <Typography variant="body1">{asn?.naming_format_v4}</Typography>
+            {editing ? (
+              <TextField size="small" fullWidth value={editForm.naming_format_v4}
+                onChange={(e) => setEditForm({ ...editForm, naming_format_v4: e.target.value })} />
+            ) : (
+              <Typography variant="body1">{asn?.naming_format_v4}</Typography>
+            )}
           </Grid>
           <Grid xs={12} md={6} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Naming Format V6</Typography>
-            <Typography variant="body1">{asn?.naming_format_v6}</Typography>
+            {editing ? (
+              <TextField size="small" fullWidth value={editForm.naming_format_v6}
+                onChange={(e) => setEditForm({ ...editForm, naming_format_v6: e.target.value })} />
+            ) : (
+              <Typography variant="body1">{asn?.naming_format_v6}</Typography>
+            )}
           </Grid>
           <Grid xs={12} md={6} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Enabled</Typography>
-            <Chip label={asn?.enabled ? 'Yes' : 'No'} color={asn?.enabled ? 'success' : 'default'} size="small" />
+            {editing ? (
+              <Switch checked={editForm.enabled}
+                onChange={(e) => setEditForm({ ...editForm, enabled: e.target.checked })} />
+            ) : (
+              <Chip label={asn?.enabled ? 'Yes' : 'No'} color={asn?.enabled ? 'success' : 'default'} size="small" />
+            )}
           </Grid>
         </Grid>
+        {editing && (
+          <Box sx={{ display: 'flex', gap: 1, mt: 2, justifyContent: 'flex-end' }}>
+            <Button variant="outlined" startIcon={<Cancel />} onClick={cancelEditing}
+              disabled={updateMutation.isPending}>Cancel</Button>
+            <Button variant="contained" startIcon={<Save />} onClick={saveEditing}
+              disabled={updateMutation.isPending}>Save</Button>
+          </Box>
+        )}
       </Paper>
 
       {/* Status Summary */}
       <Paper sx={{ p: 2, mb: 2 }}>
         <Typography variant="h6" gutterBottom>Prefix Update Status</Typography>
+
+        {fetchTask && (
+          <Paper sx={{ p: 1, mb: 2, bgcolor: 'action.hover' }}>
+            <Typography variant="subtitle2">Fetch In Progress</Typography>
+            <LinearProgress variant="determinate" value={fetchTask.progress} sx={{ my: 1 }} />
+            <Typography variant="body2" color="text.secondary">
+              {fetchTask.message || 'Processing...'} ({fetchTask.progress}%)
+            </Typography>
+          </Paper>
+        )}
+
+        {pushTask && (
+          <Paper sx={{ p: 1, mb: 2, bgcolor: 'action.hover' }}>
+            <Typography variant="subtitle2">Push In Progress</Typography>
+            <LinearProgress variant="determinate" value={pushTask.progress} sx={{ my: 1 }} />
+            <Typography variant="body2" color="text.secondary">
+              {pushTask.message || 'Processing...'} ({pushTask.progress}%)
+            </Typography>
+          </Paper>
+        )}
+
         <Typography variant="body2" color="text.secondary" gutterBottom>
           Last Updated: {status?.last_updated ? new Date(status.last_updated).toLocaleString() : 'Never'}
         </Typography>
@@ -165,6 +325,22 @@ export default function ASNDetail() {
           ))}
         </Box>
       </Paper>
+
+      {/* Action Buttons */}
+      {isOperator && (
+        <Paper sx={{ p: 2, mb: 2, display: 'flex', gap: 2 }}>
+          <Button variant="contained" color="primary"
+            onClick={() => fetchMutation.mutate()}
+            disabled={hasRunningFetch || fetchMutation.isPending}>
+            {hasRunningFetch ? 'Fetch Running...' : 'Fetch Now'}
+          </Button>
+          <Button variant="contained" color="secondary"
+            onClick={() => pushMutation.mutate()}
+            disabled={hasRunningPush || pushMutation.isPending}>
+            {hasRunningPush ? 'Push Running...' : 'Push Now'}
+          </Button>
+        </Paper>
+      )}
 
       {/* Prefixes Table */}
       <Paper sx={{ p: 2, mb: 2 }}>
