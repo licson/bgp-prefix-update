@@ -3,7 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '../store/auth'
 import {
   AppBar, Toolbar, Typography, Drawer, List, ListItem, ListItemButton,
-  ListItemIcon, ListItemText, Box, IconButton, Badge
+  ListItemIcon, ListItemText, Box, IconButton, Badge,
+  Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button
 } from '@mui/material'
 import {
   TravelExplore, Router, Security, Block, Schedule,
@@ -11,6 +12,8 @@ import {
 } from '@mui/icons-material'
 import NotificationPanel from './NotificationPanel'
 import { useTaskStore } from '../store/tasks'
+import api from '../api/client'
+import { useNotificationStore } from '../store/notifications'
 
 const drawerWidth = 240
 
@@ -22,14 +25,19 @@ const navItems = [
   { label: 'Schedule', path: '/schedule', icon: <Schedule />, roles: ['admin', 'operator', 'viewer'] },
   { label: 'Audit Log', path: '/audit-log', icon: <History />, roles: ['admin', 'operator', 'viewer'] },
   { label: 'Users', path: '/users', icon: <People />, roles: ['admin'] },
+  { label: 'Settings', path: '/settings', icon: <Settings />, roles: ['admin'] },
 ]
 
 export default function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { username, role, logout } = useAuthStore()
+  const { username, role, fullName, email, setProfile, logout } = useAuthStore()
+  const enqueue = useNotificationStore((s) => s.enqueue)
   const activeTaskCount = Object.keys(useTaskStore((s) => s.activeTasks)).length
   const [notifAnchor, setNotifAnchor] = useState<HTMLElement | null>(null)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [profileForm, setProfileForm] = useState({ full_name: '', email: '' })
+  const [profileSaving, setProfileSaving] = useState(false)
 
   const handleLogout = () => {
     logout()
@@ -42,6 +50,28 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   const handleNotifClose = () => {
     setNotifAnchor(null)
+  }
+
+  const openProfile = () => {
+    setProfileForm({ full_name: fullName || '', email: email || '' })
+    setProfileOpen(true)
+  }
+
+  const saveProfile = async () => {
+    setProfileSaving(true)
+    try {
+      const { data } = await api.put('/auth/me', {
+        full_name: profileForm.full_name || null,
+        email: profileForm.email || null,
+      })
+      setProfile(data.full_name, data.email)
+      enqueue('Profile updated', 'success')
+      setProfileOpen(false)
+    } catch (err: any) {
+      enqueue(err?.response?.data?.detail || 'Failed to update profile', 'error')
+    } finally {
+      setProfileSaving(false)
+    }
   }
 
   return (

@@ -47,6 +47,7 @@ async def lifespan(app: FastAPI):
     from irr_daemon.web.routes_vault import register_vault_routes
     from irr_daemon.web.routes_exclusions import register_exclusion_routes
     from irr_daemon.web.routes_notifications import register_notification_routes
+    from irr_daemon.web.routes_settings import register_settings_routes
     from irr_daemon.web.routes_tasks import register_task_routes
 
     def _get_audit():
@@ -63,6 +64,7 @@ async def lifespan(app: FastAPI):
     register_vault_routes(app, pool, _get_audit(), vault_manager)
     register_exclusion_routes(app, pool, _get_audit())
     register_notification_routes(app, pool)
+    register_settings_routes(app, pool, _get_audit())
     register_task_routes(app, pool)
 
     # Register SPA catch-all AFTER API routes so API routes take priority

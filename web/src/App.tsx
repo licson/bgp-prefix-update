@@ -15,6 +15,7 @@ import Exclusions from './pages/Exclusions'
 import Schedule from './pages/Schedule'
 import AuditLog from './pages/AuditLog'
 import Users from './pages/Users'
+import SystemSettings from './pages/SystemSettings'
 import ProtectedRoute from './components/ProtectedRoute'
 import ErrorBoundary from './components/ErrorBoundary'
 
@@ -57,6 +58,7 @@ function App() {
           <Route path="/schedule" element={<ProtectedRoute><Schedule /></ProtectedRoute>} />
           <Route path="/audit-log" element={<ProtectedRoute><AuditLog /></ProtectedRoute>} />
           <Route path="/users" element={<ProtectedRoute requiredRole="admin"><Users /></ProtectedRoute>} />
+          <Route path="/settings" element={<ProtectedRoute requiredRole="admin"><SystemSettings /></ProtectedRoute>} />
         </Routes>
       </ErrorBoundary>
     </Layout>
