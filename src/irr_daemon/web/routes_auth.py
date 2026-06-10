@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -7,6 +8,8 @@ from irr_daemon.web.auth import hash_password, verify_password, create_token, ge
 
 def register_auth_routes(app, pool, audit_logger):
     router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+    EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
     class BootstrapResponse(BaseModel):
         needsSetup: bool
@@ -30,16 +33,22 @@ def register_auth_routes(app, pool, audit_logger):
         user_id: int
         username: str
         role: str
+        full_name: str | None = None
+        email: str | None = None
 
     class CreateUserRequest(BaseModel):
         username: str
         password: str
         role: str = "viewer"
+        full_name: str | None = None
+        email: str | None = None
 
     class UserResponse(BaseModel):
         id: int
         username: str
         role: str
+        full_name: str | None = None
+        email: str | None = None
 
     @router.post("/setup", status_code=201)
     async def setup(req: SetupRequest):

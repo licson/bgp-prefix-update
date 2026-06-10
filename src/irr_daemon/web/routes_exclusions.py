@@ -18,6 +18,10 @@ class ExclusionCreate(BaseModel):
     ip_version: int = 4
 
 
+class ASNExclusionCreate(BaseModel):
+    asn: int
+
+
 def _make_progress_cb(task_manager, task_id: int):
     async def cb(current: int, total: int, message: str, step: Optional[str] = None):
         progress = int((current / total) * 100) if total > 0 else 0
@@ -132,6 +136,41 @@ def register_exclusion_routes(app, pool, audit_logger):
                 raise HTTPException(status_code=404, detail="Exclusion not found")
             await audit_logger.log(current_user["sub"], current_user["username"], "delete_exclusion", "exclusion", row["prefix"], role=current_user.get("role"))
             return {"deleted": row["prefix"]}
+
+    @router.get("/exclusions/asns")
+    async def list_asn_exclusions(current_user: dict = Depends(get_current_user)):
+        async with pool.acquire() as conn:
+            rows = await conn.fetch("SELECT id, asn, added_by, added_at FROM asn_exclusions ORDER BY asn")
+            return [dict(r) for r in rows]
+
+    @router.post("/exclusions/asns")
+    async def create_asn_exclusion(req: ASNExclusionCreate, current_user: dict = Depends(require_role("operator"))):
+        if req.asn < 1 or req.asn > 4294967295:
+            raise HTTPException(status_code=422, detail="ASN must be between 1 and 4294967295")
+        async with pool.acquire() as conn:
+            try:
+                row = await conn.fetchrow(
+                    "INSERT INTO asn_exclusions (asn, added_by, added_at) "
+                    "VALUES ($1, $2, $3) RETURNING id",
+                    req.asn, current_user["username"], datetime.utcnow(),
+                )
+            except Exception as e:
+                if "unique" in str(e).lower():
+                    raise HTTPException(status_code=409, detail="ASN exclusion already exists")
+                raise
+            await audit_logger.log(current_user["sub"], current_user["username"], "add_asn_exclusion", "asn_exclusion", str(req.asn), role=current_user.get("role"))
+            return {"id": row["id"], "asn": req.asn}
+
+    @router.delete("/exclusions/asns/{asn}")
+    async def delete_asn_exclusion(asn: int, current_user: dict = Depends(require_role("operator"))):
+        if asn < 1 or asn > 4294967295:
+            raise HTTPException(status_code=422, detail="ASN must be between 1 and 4294967295")
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow("DELETE FROM asn_exclusions WHERE asn = $1 RETURNING asn", asn)
+            if not row:
+                raise HTTPException(status_code=404, detail="ASN exclusion not found")
+            await audit_logger.log(current_user["sub"], current_user["username"], "delete_asn_exclusion", "asn_exclusion", str(asn), role=current_user.get("role"))
+            return {"deleted": row["asn"]}
 
     @router.get("/bogons/status")
     async def bogon_status(current_user: dict = Depends(get_current_user)):

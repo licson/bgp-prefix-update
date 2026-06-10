@@ -33,6 +33,8 @@ class AuditLogger:
         username: Optional[str] = None,
         action: Optional[str] = None,
         resource_type: Optional[str] = None,
+        date_from: Optional[str] = None,
+        date_to: Optional[str] = None,
         limit: int = 100,
         offset: int = 0,
     ) -> dict:
@@ -50,6 +52,14 @@ class AuditLogger:
         if resource_type:
             conditions.append(f"resource_type = ${idx}")
             params.append(resource_type)
+            idx += 1
+        if date_from:
+            conditions.append(f"created_at >= ${idx}")
+            params.append(date_from)
+            idx += 1
+        if date_to:
+            conditions.append(f"created_at <= ${idx}")
+            params.append(date_to)
             idx += 1
 
         where = ""

@@ -14,6 +14,8 @@ def register_audit_routes(app, pool):
         username: Optional[str] = None,
         action: Optional[str] = None,
         resource_type: Optional[str] = None,
+        date_from: Optional[str] = None,
+        date_to: Optional[str] = None,
         limit: int = 25,
         offset: int = 0,
         current_user: dict = Depends(get_current_user),
@@ -23,10 +25,21 @@ def register_audit_routes(app, pool):
             username=username,
             action=action,
             resource_type=resource_type,
+            date_from=date_from,
+            date_to=date_to,
             limit=limit,
             offset=offset,
         )
         return logs
+
+    @router.get("/usernames")
+    async def list_usernames(search: Optional[str] = None, current_user: dict = Depends(get_current_user)):
+        async with pool.acquire() as conn:
+            if search:
+                rows = await conn.fetch("SELECT DISTINCT username FROM audit_logs WHERE username ILIKE $1 ORDER BY username LIMIT 10", f"%{search}%")
+            else:
+                rows = await conn.fetch("SELECT DISTINCT username FROM audit_logs ORDER BY username LIMIT 10")
+            return [r["username"] for r in rows]
 
     @router.get("/actions")
     async def list_action_types(current_user: dict = Depends(get_current_user)):

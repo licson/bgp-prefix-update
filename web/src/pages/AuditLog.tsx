@@ -1,23 +1,48 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Paper, Typography, Table, TableBody, TableCell, TableContainer,
-  TableHead, TableRow, TextField, CircularProgress, Alert, TablePagination
+  TableHead, TableRow, TextField, CircularProgress, Alert, TablePagination,
+  Autocomplete, Select, MenuItem, FormControl, InputLabel,
 } from '@mui/material'
 import api from '../api/client'
 
 export default function AuditLog() {
   const [username, setUsername] = useState('')
   const [action, setAction] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(25)
+  const [usernameInput, setUsernameInput] = useState('')
+  const [usernameSuggestions, setUsernameSuggestions] = useState<string[]>([])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (usernameInput) {
+        api.get(`/audit-logs/usernames?search=${encodeURIComponent(usernameInput)}`).then(r => {
+          setUsernameSuggestions(r.data)
+        })
+      } else {
+        setUsernameSuggestions([])
+      }
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [usernameInput])
+
+  const { data: actions = [] } = useQuery({
+    queryKey: ['audit-actions'],
+    queryFn: () => api.get('/audit-logs/actions').then(r => r.data),
+  })
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['audit-logs', username, action, { limit: rowsPerPage, offset: page * rowsPerPage }],
+    queryKey: ['audit-logs', username, action, dateFrom, dateTo, { limit: rowsPerPage, offset: page * rowsPerPage }],
     queryFn: () => {
       const params = new URLSearchParams()
       if (username) params.append('username', username)
       if (action) params.append('action', action)
+      if (dateFrom) params.append('date_from', dateFrom)
+      if (dateTo) params.append('date_to', dateTo)
       params.append('limit', String(rowsPerPage))
       params.append('offset', String(page * rowsPerPage))
       return api.get(`/audit-logs?${params.toString()}`).then((r) => r.data)
@@ -54,18 +79,40 @@ export default function AuditLog() {
   return (
     <div>
       <Typography variant="h5" gutterBottom>Audit Log</Typography>
-      <Paper sx={{ p: 2, mb: 2, display: 'flex', gap: 2 }}>
+      <Paper sx={{ p: 2, mb: 2, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Autocomplete
+          freeSolo
+          size="small"
+          options={usernameSuggestions}
+          inputValue={usernameInput}
+          onInputChange={(_, v) => { setUsernameInput(v) }}
+          onChange={(_, v) => { setUsername(v || ''); setPage(0) }}
+          onClose={() => setUsernameSuggestions([])}
+          sx={{ minWidth: 200 }}
+          renderInput={(params) => <TextField {...params} label="Username" />}
+        />
+        <FormControl size="small" sx={{ minWidth: 150 }}>
+          <InputLabel>Action</InputLabel>
+          <Select value={action} label="Action" onChange={(e) => { setAction(e.target.value); setPage(0) }}>
+            <MenuItem value="">All</MenuItem>
+            {actions.map((a: string) => <MenuItem key={a} value={a}>{a}</MenuItem>)}
+          </Select>
+        </FormControl>
         <TextField
           size="small"
-          label="Username"
-          value={username}
-          onChange={(e) => { setUsername(e.target.value); setPage(0) }}
+          label="From"
+          type="date"
+          value={dateFrom}
+          onChange={(e) => { setDateFrom(e.target.value); setPage(0) }}
+          InputLabelProps={{ shrink: true }}
         />
         <TextField
           size="small"
-          label="Action"
-          value={action}
-          onChange={(e) => { setAction(e.target.value); setPage(0) }}
+          label="To"
+          type="date"
+          value={dateTo}
+          onChange={(e) => { setDateTo(e.target.value); setPage(0) }}
+          InputLabelProps={{ shrink: true }}
         />
       </Paper>
       <TableContainer component={Paper}>

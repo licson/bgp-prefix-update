@@ -32,6 +32,8 @@ class SyncRunner:
             bogons = {r["prefix"] for r in bogon_rows}
             exclusion_rows = await conn.fetch("SELECT prefix FROM custom_exclusions")
             exclusions = {r["prefix"] for r in exclusion_rows}
+            asn_exclusion_rows = await conn.fetch("SELECT asn FROM asn_exclusions")
+            asn_exclusions = {r["asn"] for r in asn_exclusion_rows}
 
         # Insert sync_run row
         async with self.pool.acquire() as conn:
@@ -77,6 +79,7 @@ class SyncRunner:
                     routinator_client=self.routinator_client,
                     bogon_prefixes=bogons,
                     exclusions=exclusions,
+                    asn_exclusions=asn_exclusions,
                     max_prefix_length_v4=asn_row.get("max_prefix_length_v4", 24),
                     max_prefix_length_v6=asn_row.get("max_prefix_length_v6", 48),
                 )

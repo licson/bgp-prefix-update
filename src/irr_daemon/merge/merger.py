@@ -33,12 +33,14 @@ class PrefixMerger:
         routinator_client: RoutinatorClient,
         bogon_prefixes: Optional[Set[str]] = None,
         exclusions: Optional[Set[str]] = None,
+        asn_exclusions: Optional[Set[int]] = None,
         max_prefix_length_v4: int = 24,
         max_prefix_length_v6: int = 48,
     ):
         self.routinator_client = routinator_client
         self.bogon_prefixes = bogon_prefixes or set()
         self.exclusions = exclusions or set()
+        self.asn_exclusions = asn_exclusions or set()
         self.max_prefix_length_v4 = max_prefix_length_v4
         self.max_prefix_length_v6 = max_prefix_length_v6
 
@@ -78,6 +80,9 @@ class PrefixMerger:
 
     def _is_excluded(self, prefix: str) -> bool:
         return prefix in self.exclusions
+
+    def _is_asn_excluded(self, origin_asn: int) -> bool:
+        return origin_asn in self.asn_exclusions
 
     def _exceeds_max_length(self, prefix: str, ip_version: int) -> bool:
         parts = prefix.split("/")
@@ -158,6 +163,20 @@ class PrefixMerger:
                         irr_sources=set(fp.irr_sources),
                         rpki_status=rpki_status,
                         drop_reason="bogon",
+                    )
+                continue
+
+            if self._is_asn_excluded(fp.origin_asn):
+                if key in results:
+                    results[key].irr_sources.update(fp.irr_sources)
+                else:
+                    results[key] = MergedPrefix(
+                        prefix=fp.prefix,
+                        origin_asn=fp.origin_asn,
+                        ip_version=fp.ip_version,
+                        irr_sources=set(fp.irr_sources),
+                        rpki_status=rpki_status,
+                        drop_reason="asn excluded",
                     )
                 continue
 
