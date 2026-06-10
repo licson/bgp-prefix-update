@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from irr_daemon.web.auth import get_current_user, require_role
+from irr_daemon.sync.history import record_prefix_changes
 from irr_daemon.web.pagination import paginated_response
 from irr_daemon.web.tasks import get_task_manager
 from irr_daemon.config import settings
@@ -88,40 +89,11 @@ async def _run_single_asn_fetch_bg(pool, task_id: int, asn_id: int, triggered_by
                 "SELECT prefix, origin_asn, ip_version, irr_sources, rpki_status "
                 "FROM prefixes WHERE asn_id = $1", asn_row["id"]
             )
-            old_set = {r["prefix"] for r in old_prefixes}
-            new_set = {a.prefix for a in aggregated}
-            added = new_set - old_set
-            removed = old_set - new_set
 
-            for a in aggregated:
-                if a.prefix in added:
-                    await conn.execute(
-                        "INSERT INTO prefix_history (asn_id, prefix, origin_asn, ip_version, action, irr_sources, sync_run_id, changed_at) "
-                        "VALUES ($1, $2, $3, $4, 'added', $5, $6, $7)",
-                        asn_row["id"], a.prefix, a.origin_asn, a.ip_version,
-                        ",".join(sorted(a.irr_sources)), sync_run_id, datetime.utcnow(),
-                    )
-
-            for old in old_prefixes:
-                if old["prefix"] in removed:
-                    await conn.execute(
-                        "INSERT INTO prefix_history (asn_id, prefix, origin_asn, ip_version, action, irr_sources, sync_run_id, changed_at) "
-                        "VALUES ($1, $2, $3, $4, 'removed', $5, $6, $7)",
-                        asn_row["id"], old["prefix"], old["origin_asn"], old["ip_version"],
-                        old["irr_sources"] or "", sync_run_id, datetime.utcnow(),
-                    )
-                    await conn.execute(
-                        "DELETE FROM prefixes WHERE asn_id = $1 AND prefix = $2",
-                        asn_row["id"], old["prefix"],
-                    )
-
-            for dp in dropped:
-                await conn.execute(
-                    "INSERT INTO prefix_history (asn_id, prefix, origin_asn, ip_version, action, irr_sources, rpki_status, sync_run_id, changed_at) "
-                    "VALUES ($1, $2, $3, $4, 'dropped', $5, $6, $7, $8)",
-                    asn_row["id"], dp.prefix, dp.origin_asn, dp.ip_version,
-                    ",".join(sorted(dp.irr_sources)), dp.rpki_status, sync_run_id, datetime.utcnow(),
-                )
+            added_count, removed_count = await record_prefix_changes(
+                conn, asn_row["id"], sync_run_id,
+                aggregated, dropped, [dict(r) for r in old_prefixes],
+            )
 
             for a in aggregated:
                 rpki_status = None
@@ -152,15 +124,15 @@ async def _run_single_asn_fetch_bg(pool, task_id: int, asn_id: int, triggered_by
                 "UPDATE sync_runs SET status = $1, completed_at = $2, asns_queried = 1, "
                 "prefixes_before = $3, prefixes_after = $4, prefixes_added = $5, "
                 "prefixes_removed = $6, errors = $7 WHERE id = $8",
-                status, datetime.utcnow(), len(old_set), len(new_set),
-                len(added), len(removed), errors_text, sync_run_id,
+                status, datetime.utcnow(), len(old_prefixes), len(aggregated),
+                added_count, removed_count, errors_text, sync_run_id,
             )
 
         await task_manager.complete_task(task_id, {
             "asn": asn_number,
             "total_prefixes": len(aggregated),
-            "added": len(added),
-            "removed": len(removed),
+            "added": added_count,
+            "removed": removed_count,
             "errors": fetch_result.errors,
         })
     except Exception as e:

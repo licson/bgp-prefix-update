@@ -9,6 +9,7 @@ from irr_daemon.merge.merger import PrefixMerger, MergedPrefix
 from irr_daemon.merge.aggregate import aggregate_prefixes, AggregatedPrefix
 from irr_daemon.config.generator import ConfigGenerator, AsnConfig
 from irr_daemon.router.deployer import RouterDeployer, RouterConnection, PushResult
+from irr_daemon.sync.history import record_prefix_changes
 from irr_daemon.web.notifications import NotificationService
 from irr_daemon.vault.manager import VaultManager, VaultError
 
@@ -96,48 +97,15 @@ class SyncRunner:
                         "SELECT prefix, origin_asn, ip_version, irr_sources, rpki_status "
                         "FROM prefixes WHERE asn_id = $1", asn_row["id"]
                     )
-                    old_set = {r["prefix"] for r in old_prefixes}
-                    new_set = {a.prefix for a in aggregated}
 
-                    added = new_set - old_set
-                    removed = old_set - new_set
-                    total_added += len(added)
-                    total_removed += len(removed)
-                    total_before += len(old_set)
-                    total_after += len(new_set)
-
-                    # Record prefix history for added
-                    for a in aggregated:
-                        if a.prefix in added:
-                            await conn.execute(
-                                "INSERT INTO prefix_history (asn_id, prefix, origin_asn, ip_version, action, irr_sources, sync_run_id, changed_at) "
-                                "VALUES ($1, $2, $3, $4, 'added', $5, $6, $7)",
-                                asn_row["id"], a.prefix, a.origin_asn, a.ip_version,
-                                ",".join(sorted(a.irr_sources)), sync_run_id, datetime.utcnow(),
-                            )
-
-                    # Record prefix history for removed
-                    for old in old_prefixes:
-                        if old["prefix"] in removed:
-                            await conn.execute(
-                                "INSERT INTO prefix_history (asn_id, prefix, origin_asn, ip_version, action, irr_sources, sync_run_id, changed_at) "
-                                "VALUES ($1, $2, $3, $4, 'removed', $5, $6, $7)",
-                                asn_row["id"], old["prefix"], old["origin_asn"], old["ip_version"],
-                                old["irr_sources"] or "", sync_run_id, datetime.utcnow(),
-                            )
-                            await conn.execute(
-                                "DELETE FROM prefixes WHERE asn_id = $1 AND prefix = $2",
-                                asn_row["id"], old["prefix"],
-                            )
-
-                    # Record prefix history for dropped prefixes
-                    for dp in dropped:
-                        await conn.execute(
-                            "INSERT INTO prefix_history (asn_id, prefix, origin_asn, ip_version, action, irr_sources, rpki_status, sync_run_id, changed_at) "
-                            "VALUES ($1, $2, $3, $4, 'dropped', $5, $6, $7, $8)",
-                            asn_row["id"], dp.prefix, dp.origin_asn, dp.ip_version,
-                            ",".join(sorted(dp.irr_sources)), dp.rpki_status, sync_run_id, datetime.utcnow(),
-                        )
+                    added_count, removed_count = await record_prefix_changes(
+                        conn, asn_row["id"], sync_run_id,
+                        aggregated, dropped, [dict(r) for r in old_prefixes],
+                    )
+                    total_added += added_count
+                    total_removed += removed_count
+                    total_before += len(old_prefixes)
+                    total_after += len(aggregated)
 
                     # Upsert current prefixes with RPKI metadata
                     for a in aggregated:
