@@ -99,7 +99,7 @@ class RouterDeployer:
                 auth_strict_key=False,
                 timeout_socket=10,
                 timeout_transport=10,
-                timeout_ops=30,
+                timeout_ops=120 if platform == "junos" else 30,
                 **extra,
             )
             return driver
@@ -217,7 +217,10 @@ class RouterDeployer:
                     driver.channel.write(channel_input="load merge terminal")
                     driver.channel.send_return()
                     await asyncio.sleep(0.5)
-                    driver.channel.write(channel_input=config_text)
+                    chunk_size = 16384
+                    for i in range(0, len(config_text), chunk_size):
+                        driver.channel.write(channel_input=config_text[i:i + chunk_size])
+                        await asyncio.sleep(0.1)
                     driver.channel.write(channel_input="\x04")
                     load_output = await driver.channel._read_until_prompt()
                     load_text = load_output.decode()
@@ -291,7 +294,10 @@ class RouterDeployer:
                         driver.channel.write(channel_input="load merge terminal")
                         driver.channel.send_return()
                         await asyncio.sleep(0.5)
-                        driver.channel.write(channel_input=config_text)
+                        chunk_size = 16384
+                        for i in range(0, len(config_text), chunk_size):
+                            driver.channel.write(channel_input=config_text[i:i + chunk_size])
+                            await asyncio.sleep(0.1)
                         driver.channel.write(channel_input="\x04")
                         load_output = await driver.channel._read_until_prompt()
                         load_text = load_output.decode()
