@@ -1,16 +1,23 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, useEffect } from 'react'
 import {
-  Paper, Typography, TextField, Button, CircularProgress, Alert, Grid,
+  Box, Paper, Typography, TextField, Button, CircularProgress, Alert, Grid,
   Select, MenuItem, FormControl, InputLabel
 } from '@mui/material'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
 import { useThemeStore } from '../store/theme'
 
+const TIMEZONES = typeof (Intl as any).supportedValuesOf === 'function'
+  ? (Intl as any).supportedValuesOf('timeZone')
+  : ['UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
+     'Europe/London', 'Europe/Berlin', 'Europe/Paris', 'Europe/Moscow',
+     'Asia/Tokyo', 'Asia/Shanghai', 'Asia/Kolkata', 'Asia/Dubai',
+     'Australia/Sydney', 'Pacific/Auckland']
+
 const KNOWN_SETTINGS = [
   { key: 'display_name', label: 'System Display Name', type: 'text' },
-  { key: 'timezone', label: 'Timezone', type: 'text' },
+  { key: 'timezone', label: 'Timezone', type: 'select', options: TIMEZONES },
   { key: 'ui_theme', label: 'UI Theme', type: 'select', options: ['auto', 'light', 'dark'] },
   { key: 'audit_log_retention_days', label: 'Audit Log Retention (days)', type: 'number' },
   { key: 'smtp_host', label: 'SMTP Host', type: 'text' },
@@ -105,7 +112,7 @@ export default function SystemSettings() {
         <FormControl fullWidth variant="outlined">
           <InputLabel>{s.label}</InputLabel>
           <Select
-            value={form[s.key] || 'auto'}
+            value={form[s.key] || s.options[0]}
             label={s.label}
             onChange={(e) => handleChange(s.key, e.target.value)}
           >
@@ -131,22 +138,24 @@ export default function SystemSettings() {
   return (
     <>
       <Typography variant="h5" gutterBottom>System Settings</Typography>
-      {SETTINGS_GROUPS.map((group) => (
-        <Paper key={group.title} sx={{ p: 3, maxWidth: 600, mb: 2 }}>
-          <Typography variant="h6" gutterBottom>{group.title}</Typography>
-          <Grid container spacing={2}>
-            {group.keys.map((key) => {
-              const s = KNOWN_SETTINGS.find((k) => k.key === key)
-              if (!s) return null
-              return (
-                <Grid size={{ xs: 12 }} key={s.key}>
-                  {renderField(s)}
-                </Grid>
-              )
-            })}
-          </Grid>
-        </Paper>
-      ))}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2 }}>
+        {SETTINGS_GROUPS.map((group) => (
+          <Paper key={group.title} sx={{ p: 3, width: { xs: '100%', sm: 360 } }}>
+            <Typography variant="h6" gutterBottom>{group.title}</Typography>
+            <Grid container spacing={2}>
+              {group.keys.map((key) => {
+                const s = KNOWN_SETTINGS.find((k) => k.key === key)
+                if (!s) return null
+                return (
+                  <Grid size={{ xs: 12 }} key={s.key}>
+                    {renderField(s)}
+                  </Grid>
+                )
+              })}
+            </Grid>
+          </Paper>
+        ))}
+      </Box>
       <Button
         variant="contained"
         onClick={handleSave}
