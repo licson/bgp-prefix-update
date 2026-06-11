@@ -9,7 +9,7 @@ import {
 } from '@mui/material'
 import {
   TravelExplore, Router, Security, Block, Schedule,
-  History, People, Logout, Notifications, Settings, Folder
+  History, People, Logout, Notifications, Settings
 } from '@mui/icons-material'
 import NotificationPanel from './NotificationPanel'
 import { useTaskStore } from '../store/tasks'
@@ -21,7 +21,6 @@ const drawerWidth = 240
 const navItems = [
   { label: 'ASNs', path: '/asns', icon: <TravelExplore />, roles: ['admin', 'operator', 'viewer'] },
   { label: 'Routers', path: '/routers', icon: <Router />, roles: ['admin', 'operator', 'viewer'] },
-  { label: 'Device Groups', path: '/device-groups', icon: <Folder />, roles: ['admin', 'operator', 'viewer'] },
   { label: 'Vault', path: '/vault', icon: <Security />, roles: ['admin'] },
   { label: 'Exclusions', path: '/exclusions', icon: <Block />, roles: ['admin', 'operator', 'viewer'] },
   { label: 'Schedule', path: '/schedule', icon: <Schedule />, roles: ['admin', 'operator', 'viewer'] },

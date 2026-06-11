@@ -8,10 +8,10 @@ import {
   Select, MenuItem, FormControl, InputLabel
 } from '@mui/material'
 import { Delete, Add, PlayArrow, ToggleOn, ToggleOff, Visibility } from '@mui/icons-material'
-import api from '../api/client'
-import { useNotificationStore } from '../store/notifications'
-import { useTaskStore } from '../store/tasks'
-import ConfigPreviewDialog from '../components/ConfigPreviewDialog'
+import api from '../../api/client'
+import { useNotificationStore } from '../../store/notifications'
+import { useTaskStore } from '../../store/tasks'
+import ConfigPreviewDialog from '../../components/ConfigPreviewDialog'
 
 export default function RoutersTab() {
   const navigate = useNavigate()

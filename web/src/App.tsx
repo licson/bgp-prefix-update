@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { CircularProgress, Box } from '@mui/material'
 import { useAuthStore } from './store/auth'
 import { useConfigStore } from './store/config'
+import { useThemeStore } from './store/theme'
 import api from './api/client'
 import Layout from './components/Layout'
 import Login from './pages/Login'
@@ -11,9 +12,8 @@ import SetupWizard from './pages/SetupWizard'
 import ASNManagement from './pages/ASNManagement'
 import ASNDetail from './pages/ASNDetail'
 import DiffViewer from './pages/DiffViewer'
-import RouterManagement from './pages/RouterManagement'
+import RouterManagement from './pages/router-management'
 import RouterDetail from './pages/RouterDetail'
-import DeviceGroups from './pages/DeviceGroups'
 import VaultManagement from './pages/VaultManagement'
 import Exclusions from './pages/Exclusions'
 import Schedule from './pages/Schedule'
@@ -37,6 +37,9 @@ function App() {
     if (bootstrap?.display_name) {
       setDisplayName(bootstrap.display_name)
       document.title = bootstrap.display_name
+    }
+    if (bootstrap?.ui_theme) {
+      useThemeStore.getState().setMode(bootstrap.ui_theme)
     }
   }, [bootstrap, setDisplayName])
 
@@ -66,7 +69,6 @@ function App() {
           <Route path="/asns/:asnId/diff" element={<ProtectedRoute><DiffViewer /></ProtectedRoute>} />
           <Route path="/routers" element={<ProtectedRoute><RouterManagement /></ProtectedRoute>} />
           <Route path="/routers/:id" element={<ProtectedRoute><RouterDetail /></ProtectedRoute>} />
-          <Route path="/device-groups" element={<ProtectedRoute><DeviceGroups /></ProtectedRoute>} />
           <Route path="/vault" element={<ProtectedRoute requiredRole="admin"><VaultManagement /></ProtectedRoute>} />
           <Route path="/exclusions" element={<ProtectedRoute><Exclusions /></ProtectedRoute>} />
           <Route path="/schedule" element={<ProtectedRoute><Schedule /></ProtectedRoute>} />

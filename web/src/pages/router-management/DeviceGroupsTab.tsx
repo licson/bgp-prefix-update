@@ -6,10 +6,10 @@ import {
   Paper, Typography, Chip, IconButton, CircularProgress, Alert, TablePagination,
 } from '@mui/material'
 import { Delete, Add, Edit } from '@mui/icons-material'
-import api from '../api/client'
-import { useNotificationStore } from '../store/notifications'
+import api from '../../api/client'
+import { useNotificationStore } from '../../store/notifications'
 
-export default function DeviceGroups() {
+export default function DeviceGroupsTab() {
   const queryClient = useQueryClient()
   const enqueue = useNotificationStore((s) => s.enqueue)
   const [open, setOpen] = useState(false)
@@ -131,7 +131,6 @@ export default function DeviceGroups() {
 
   return (
     <>
-      <Typography variant="h5" gutterBottom>Device Groups</Typography>
       <Button variant="contained" startIcon={<Add />} sx={{ mb: 2 }} onClick={() => { resetForm(); setOpen(true) }}>
         Add Group
       </Button>
