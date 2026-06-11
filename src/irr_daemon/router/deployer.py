@@ -216,12 +216,9 @@ class RouterDeployer:
                 if config_text:
                     driver.channel.write(channel_input="load merge terminal")
                     driver.channel.send_return()
-                    for line in config_text.splitlines():
-                        driver.channel.write(channel_input=line)
-                        driver.channel.send_return()
-                        await asyncio.sleep(0.05)
+                    await asyncio.sleep(0.5)
+                    driver.channel.write(channel_input=config_text)
                     driver.channel.write(channel_input="\x04")
-                    driver.channel.send_return()
                     load_output = await driver.channel._read_until_prompt()
                     load_text = load_output.decode()
                     if "error:" in load_text:
@@ -293,12 +290,9 @@ class RouterDeployer:
                     if config_text:
                         driver.channel.write(channel_input="load merge terminal")
                         driver.channel.send_return()
-                        for line in config_text.splitlines():
-                            driver.channel.write(channel_input=line)
-                            driver.channel.send_return()
-                            await asyncio.sleep(0.05)
+                        await asyncio.sleep(0.5)
+                        driver.channel.write(channel_input=config_text)
                         driver.channel.write(channel_input="\x04")
-                        driver.channel.send_return()
                         load_output = await driver.channel._read_until_prompt()
                         load_text = load_output.decode()
                         if "error:" in load_text:
