@@ -9,6 +9,7 @@ from irr_daemon.web.auth import get_current_user, require_role
 from irr_daemon.sync.history import record_prefix_changes
 from irr_daemon.web.pagination import paginated_response
 from irr_daemon.web.tasks import get_task_manager
+from irr_daemon.web.routes_settings import resolve_setting
 from irr_daemon.router.targets import get_router_ids_for_asn
 from irr_daemon.config import settings
 
@@ -29,7 +30,7 @@ async def _run_single_asn_fetch_bg(pool, task_id: int, asn_id: int, triggered_by
     vault_key = settings.effective_vault_key
     vault_manager = VaultManager(vault_key) if vault_key else None
     from irr_daemon.sync_runner import SyncRunner
-    runner = SyncRunner(pool, settings.routinator_url, vault_manager)
+    runner = SyncRunner(pool, await resolve_setting(pool, "routinator_url"), vault_manager)
 
     try:
         async with pool.acquire() as conn:
@@ -69,7 +70,7 @@ async def _run_single_asn_fetch_bg(pool, task_id: int, asn_id: int, triggered_by
         from irr_daemon.merge.merger import PrefixMerger
         from irr_daemon.rpki.client import RoutinatorClient
         merger = PrefixMerger(
-            routinator_client=RoutinatorClient(settings.routinator_url),
+            routinator_client=RoutinatorClient(await resolve_setting(pool, "routinator_url")),
             bogon_prefixes=bogons,
             exclusions=exclusions,
             asn_exclusions=asn_exclusions,

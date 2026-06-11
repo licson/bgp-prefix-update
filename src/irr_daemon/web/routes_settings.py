@@ -1,8 +1,9 @@
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 
 from irr_daemon.web.auth import require_role
+from irr_daemon.config import settings
 
 _ENV_OVERRIDES = {
     "routinator_url": "ROUTINATOR_URL",
@@ -14,6 +15,43 @@ _ENV_OVERRIDES = {
     "smtp_user": "SMTP_USER",
     "smtp_password": "SMTP_PASSWORD",
 }
+
+
+async def resolve_setting(pool, key: str, default: str | None = None) -> str | None:
+    """Resolve a setting value from DB, then env var, then pydantic settings default."""
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT value FROM system_settings WHERE key = $1", key)
+        if row and row["value"]:
+            return row["value"]
+    env_name = _ENV_OVERRIDES.get(key)
+    if env_name:
+        env_val = os.environ.get(env_name)
+        if env_val:
+            return env_val
+    return getattr(settings, key, default)
+
+
+async def _run_audit_log_cleanup_bg(pool, task_id: int, triggered_by: str):
+    from irr_daemon.web.tasks import get_task_manager
+    task_manager = get_task_manager(pool)
+    await task_manager.start_task(task_id)
+    try:
+        retention_days_str = await resolve_setting(pool, "audit_log_retention_days")
+        retention_days = int(retention_days_str) if retention_days_str else 0
+        if retention_days <= 0:
+            await task_manager.complete_task(task_id, {"skipped": True, "reason": "retention disabled"})
+            return
+        cutoff = datetime.utcnow() - timedelta(days=retention_days)
+        async with pool.acquire() as conn:
+            result = await conn.execute(
+                "DELETE FROM audit_logs WHERE created_at < $1",
+                cutoff,
+            )
+        # asyncpg returns a status string like "DELETE 42"
+        deleted = int(result.split()[-1]) if result.split() else 0
+        await task_manager.complete_task(task_id, {"deleted": deleted, "retention_days": retention_days})
+    except Exception as e:
+        await task_manager.fail_task(task_id, str(e))
 
 
 def register_settings_routes(app, pool, audit_logger):

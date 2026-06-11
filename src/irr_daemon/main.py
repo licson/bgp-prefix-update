@@ -13,6 +13,7 @@ from irr_daemon.config import settings
 from irr_daemon.db.connection import create_pool, wait_for_db
 from irr_daemon.db.migrations import run_migrations
 from irr_daemon.vault.manager import VaultManager
+from irr_daemon.web.routes_settings import resolve_setting
 from irr_daemon.scheduler.manager import SchedulerManager
 
 logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.INFO))
@@ -121,8 +122,9 @@ async def health():
             pass
     import httpx
     try:
+        routinator_url = await resolve_setting(pool, "routinator_url")
         async with httpx.AsyncClient(timeout=5) as client:
-            r = await client.get(f"{settings.routinator_url}/api/v1/status")
+            r = await client.get(f"{routinator_url}/api/v1/status")
             if r.status_code == 200:
                 status["routinator"] = "ok"
     except Exception:

@@ -13,12 +13,15 @@ def register_auth_routes(app, pool, audit_logger):
 
     class BootstrapResponse(BaseModel):
         needsSetup: bool
+        display_name: str
 
     @router.get("/bootstrap")
     async def bootstrap():
         async with pool.acquire() as conn:
             count = await conn.fetchval("SELECT COUNT(*) FROM users")
-            return BootstrapResponse(needsSetup=count == 0)
+            row = await conn.fetchrow("SELECT value FROM system_settings WHERE key = 'display_name'")
+            display_name = row["value"] if row and row["value"] else "IRR/RPKI Router Sync"
+            return BootstrapResponse(needsSetup=count == 0, display_name=display_name)
 
     class SetupRequest(BaseModel):
         username: str = Field(min_length=1)

@@ -11,6 +11,7 @@ from irr_daemon.rpki.client import RoutinatorClient
 from irr_daemon.config import settings
 from irr_daemon.vault.manager import VaultManager
 from irr_daemon.web.notifications import NotificationService
+from irr_daemon.web.routes_settings import resolve_setting
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +59,8 @@ class SchedulerManager:
             return
         vault_key = settings.effective_vault_key
         vault_manager = VaultManager(vault_key) if vault_key else None
-        runner = SyncRunner(self.pool, settings.routinator_url, vault_manager)
+        routinator_url = await resolve_setting(self.pool, "routinator_url")
+        runner = SyncRunner(self.pool, routinator_url, vault_manager)
         await self._run_job("fetch", runner.run_fetch_cycle)
 
     async def _push_job(self):
@@ -67,7 +69,8 @@ class SchedulerManager:
             return
         vault_key = settings.effective_vault_key
         vault_manager = VaultManager(vault_key) if vault_key else None
-        runner = SyncRunner(self.pool, settings.routinator_url, vault_manager)
+        routinator_url = await resolve_setting(self.pool, "routinator_url")
+        runner = SyncRunner(self.pool, routinator_url, vault_manager)
         await self._run_job("push", runner.run_push_cycle)
 
     async def _bogon_sync_job(self):
@@ -87,6 +90,22 @@ class SchedulerManager:
             log.warning("Bogon sync failed: %s", e)
             ns = NotificationService(self.pool)
             await ns.create("warning", f"Bogon sync failed: {e}")
+
+    async def _audit_log_cleanup_job(self):
+        log.info("Scheduled audit log cleanup triggered")
+        if not self.pool:
+            return
+        from irr_daemon.web.routes_settings import _run_audit_log_cleanup_bg
+        from irr_daemon.web.tasks import get_task_manager
+        task_manager = get_task_manager(self.pool)
+        if await task_manager.is_running("audit_log_cleanup"):
+            log.info("Scheduled audit log cleanup skipped: already running")
+            return
+        task_id = await task_manager.create_task("audit_log_cleanup", triggered_by="scheduler")
+        try:
+            await _run_audit_log_cleanup_bg(self.pool, task_id, "scheduler")
+        except Exception as e:
+            log.warning("Audit log cleanup failed: %s", e)
 
     def add_cron_job(self, job_id: str, func, cron_expression: str):
         trigger = CronTrigger.from_crontab(cron_expression)
@@ -119,3 +138,8 @@ class SchedulerManager:
                         self.add_cron_job("bogon_sync", self._bogon_sync_job, cron)
                 except Exception as e:
                     log.warning("Failed to load scheduled job %s: %s", job_type, e)
+        # Always register audit log cleanup as a daily job
+        try:
+            self.add_cron_job("audit_log_cleanup", self._audit_log_cleanup_job, "0 3 * * *")
+        except Exception as e:
+            log.warning("Failed to register audit log cleanup job: %s", e)

@@ -1,6 +1,7 @@
 import { ReactNode, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from '../store/auth'
+import { useConfigStore } from '../store/config'
 import {
   AppBar, Toolbar, Typography, Drawer, List, ListItem, ListItemButton,
   ListItemIcon, ListItemText, Box, IconButton, Badge,
@@ -33,6 +34,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { username, role, fullName, email, setProfile, logout } = useAuthStore()
+  const displayName = useConfigStore((s) => s.displayName)
   const enqueue = useNotificationStore((s) => s.enqueue)
   const activeTaskCount = Object.keys(useTaskStore((s) => s.activeTasks)).length
   const [notifAnchor, setNotifAnchor] = useState<HTMLElement | null>(null)
@@ -80,7 +82,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
         <Toolbar>
           <Typography variant="h6" noWrap sx={{ flexGrow: 1 }}>
-            IRR/RPKI Router Sync
+            {displayName}
           </Typography>
           <IconButton color="inherit" onClick={handleNotifOpen}>
             <Badge badgeContent={activeTaskCount} color="error">

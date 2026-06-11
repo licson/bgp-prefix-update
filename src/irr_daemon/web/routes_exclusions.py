@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from irr_daemon.web.auth import get_current_user, require_role
 from irr_daemon.web.tasks import get_task_manager
+from irr_daemon.web.routes_settings import resolve_setting
 from irr_daemon.sync_runner import SyncRunner
 from irr_daemon.config import settings
 
@@ -35,7 +36,7 @@ async def _run_fetch_cycle_bg(pool, task_id: int, triggered_by: str):
     from irr_daemon.vault.manager import VaultManager
     vault_key = settings.effective_vault_key
     vault_manager = VaultManager(vault_key) if vault_key else None
-    runner = SyncRunner(pool, settings.routinator_url, vault_manager)
+    runner = SyncRunner(pool, await resolve_setting(pool, "routinator_url"), vault_manager)
     try:
         results = await runner.run_fetch_cycle(progress_cb=_make_progress_cb(task_manager, task_id))
         await task_manager.complete_task(task_id, results)
@@ -51,7 +52,7 @@ async def _run_push_cycle_bg(pool, task_id: int, triggered_by: str):
     from irr_daemon.vault.manager import VaultManager
     vault_key = settings.effective_vault_key
     vault_manager = VaultManager(vault_key) if vault_key else None
-    runner = SyncRunner(pool, settings.routinator_url, vault_manager)
+    runner = SyncRunner(pool, await resolve_setting(pool, "routinator_url"), vault_manager)
     try:
         results = await runner.run_push_cycle(progress_cb=_make_progress_cb(task_manager, task_id))
         await task_manager.complete_task(task_id, results)
@@ -66,7 +67,7 @@ async def _run_bogon_sync_bg(pool, task_id: int, triggered_by: str):
     await task_manager.start_task(task_id)
     from irr_daemon.merge.merger import PrefixMerger
     from irr_daemon.rpki.client import RoutinatorClient
-    merger = PrefixMerger(routinator_client=RoutinatorClient(settings.routinator_url))
+    merger = PrefixMerger(routinator_client=RoutinatorClient(await resolve_setting(pool, "routinator_url")))
     try:
         await task_manager.update_progress(task_id, 5, "Downloading bogon lists...", step="downloading")
         prefixes = await merger.sync_bogon_lists()

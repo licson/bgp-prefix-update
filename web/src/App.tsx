@@ -1,7 +1,9 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { CircularProgress, Box } from '@mui/material'
 import { useAuthStore } from './store/auth'
+import { useConfigStore } from './store/config'
 import api from './api/client'
 import Layout from './components/Layout'
 import Login from './pages/Login'
@@ -23,12 +25,20 @@ import ErrorBoundary from './components/ErrorBoundary'
 
 function App() {
   const token = useAuthStore((s) => s.token)
+  const setDisplayName = useConfigStore((s) => s.setDisplayName)
 
   const { data: bootstrap, isLoading } = useQuery({
     queryKey: ['bootstrap'],
     queryFn: () => api.get('/auth/bootstrap').then((r) => r.data),
     staleTime: Infinity,
   })
+
+  useEffect(() => {
+    if (bootstrap?.display_name) {
+      setDisplayName(bootstrap.display_name)
+      document.title = bootstrap.display_name
+    }
+  }, [bootstrap, setDisplayName])
 
   if (isLoading) {
     return (

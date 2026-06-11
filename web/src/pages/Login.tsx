@@ -1,13 +1,19 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Box, Card, CardContent, TextField, Button, Typography, Alert } from '@mui/material'
 import api from '../api/client'
 import { useAuthStore } from '../store/auth'
+import { useConfigStore } from '../store/config'
 
 export default function Login() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const setAuth = useAuthStore((s) => s.setAuth)
+  const displayName = useConfigStore((s) => s.displayName)
+
+  useEffect(() => {
+    document.title = displayName
+  }, [displayName])
 
   const handleSubmit = async () => {
     try {
@@ -23,7 +29,7 @@ export default function Login() {
     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
       <Card sx={{ minWidth: 360 }}>
         <CardContent>
-          <Typography variant="h5" gutterBottom>IRR/RPKI Router Sync</Typography>
+          <Typography variant="h5" gutterBottom>{displayName}</Typography>
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
           <TextField fullWidth label="Username" margin="normal" value={username}
             onChange={(e) => setUsername(e.target.value)} />

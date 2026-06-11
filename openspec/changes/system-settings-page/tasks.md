@@ -14,10 +14,10 @@
 
 ## 3. Backend: Runtime Settings Integration
 
-- [ ] 3.1 Use `display_name` setting in page title rendering or response headers
-- [ ] 3.2 Use `routinator_url` setting in RPKI validation client (fall back to env var default)
-- [ ] 3.3 Implement audit log retention cleanup background task
-- [ ] 3.4 Register retention cleanup as a scheduled job (daily) if `audit_log_retention_days > 0`
+- [x] 3.1 Use `display_name` setting in page title rendering or response headers
+- [x] 3.2 Use `routinator_url` setting in RPKI validation client (fall back to env var default)
+- [x] 3.3 Implement audit log retention cleanup background task
+- [x] 3.4 Register retention cleanup as a scheduled job (daily) if `audit_log_retention_days > 0`
 
 ## 4. Frontend: System Settings Page
 

@@ -8,6 +8,7 @@ from typing import Optional, List, Set
 from irr_daemon.web.auth import get_current_user, require_role
 from irr_daemon.web.tasks import get_task_manager
 from irr_daemon.web.pagination import paginated_response
+from irr_daemon.web.routes_settings import resolve_setting
 from irr_daemon.router.targets import get_asns_for_router
 from irr_daemon.router.deployer import RouterDeployer, RouterConnection
 from irr_daemon.config.generator import AsnConfig, compute_expected_prefix_list_names
@@ -41,7 +42,7 @@ async def _run_force_update_bg(pool, task_id: int, router_id: int, triggered_by:
     from irr_daemon.vault.manager import VaultManager
     vault_key = settings.effective_vault_key
     vault_manager = VaultManager(vault_key) if vault_key else None
-    runner = SyncRunner(pool, settings.routinator_url, vault_manager)
+    runner = SyncRunner(pool, await resolve_setting(pool, "routinator_url"), vault_manager)
     try:
         result = await runner.push_single_router(router_id, force=True, progress_cb=_make_progress_cb(task_manager, task_id))
         if result.get("error"):
