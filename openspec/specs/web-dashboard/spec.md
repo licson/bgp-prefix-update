@@ -5,7 +5,7 @@ Provide a web-based management interface with multi-user RBAC, audit logging, pr
 ## Requirements
 
 ### Requirement: Multi-User Authentication
-The system SHALL support multi-user authentication with local user accounts stored in the database, using bcrypt-hashed passwords and JWT session tokens.
+The system SHALL support multi-user authentication with local user accounts stored in the database, using bcrypt-hashed passwords and JWT session tokens. Each user record SHALL include an optional full name and email address.
 
 #### Scenario: User login
 - **WHEN** a user submits valid username and password
@@ -17,6 +17,11 @@ The system SHALL support multi-user authentication with local user accounts stor
 - **WHEN** a user submits an incorrect password
 - **THEN** the system SHALL reject the login attempt
 - **AND** log the failed login event in the audit log
+
+#### Scenario: View user profile including full name and email
+- **WHEN** a user navigates to their profile
+- **THEN** the system SHALL display their username, full name, email, and role
+- **AND** allow them to edit their full name and email
 
 ### Requirement: Role-Based Access Control
 The system SHALL enforce RBAC with three roles: admin, operator, and viewer, each with defined permission levels.
@@ -71,7 +76,7 @@ The system SHALL allow admins to manage router vault credentials via the dashboa
 - **AND** the column header SHALL read "Router" instead of "Router ID"
 
 ### Requirement: ASN and AS-SET Management
-The system SHALL allow operators to add, delete, and configure tracked ASNs and AS-SETs via the web dashboard.
+The system SHALL allow operators to add, delete, and configure tracked ASNs and AS-SETs via the web dashboard. The ASN list SHALL support server-side pagination and keyword search.
 
 #### Scenario: Add a new ASN
 - **WHEN** an operator adds ASN 65530 with AS-SET "AS-EXAMPLE" via the dashboard
@@ -90,8 +95,19 @@ The system SHALL allow operators to add, delete, and configure tracked ASNs and 
 - **THEN** the system SHALL update the ASN configuration
 - **AND** apply the new limit in the next fetch cycle
 
+#### Scenario: ASN list with pagination
+- **WHEN** an operator views the ASN Management page with 200 ASNs
+- **THEN** the system SHALL display the first 25 ASNs
+- **AND** show pagination controls with a total count of 200
+- **AND** fetch additional pages from the server as the user navigates
+
+#### Scenario: Search ASNs by ASN number
+- **WHEN** an operator types "645" in the ASN search field
+- **THEN** the system SHALL send a search query to the backend
+- **AND** display only ASNs whose ASN number or AS-SET name matches "645"
+
 ### Requirement: AS Detail Page
-The system SHALL provide a dedicated AS Detail page at `/asns/:asnId` accessible from the dashboard, displaying ASN configuration, prefix status, paginated prefixes, and paginated history.
+The system SHALL provide a dedicated AS Detail page at `/asns/:asnId` accessible from the dashboard, displaying ASN configuration, prefix status, paginated prefixes with natural sort, paginated history, and supporting inline configuration editing and per-ASN fetch/push actions.
 
 #### Scenario: Navigate to AS Detail page
 - **WHEN** a user clicks an ASN row on the ASN Management page
@@ -104,6 +120,8 @@ The system SHALL provide a dedicated AS Detail page at `/asns/:asnId` accessible
 - **AND** the overview card SHALL use a Grid layout without `spacing` negative margins that would cancel the Paper padding
 - **AND** each Grid item SHALL have `py: 1` (8px vertical padding) to create breathing room between rows
 - **AND** the Paper element SHALL NOT use `overflow: hidden` to mask layout issues
+- **AND** operators SHALL see an Edit button to switch to editable mode
+- **AND** viewers SHALL see only read-only text with no Edit button
 
 #### Scenario: View prefix status summary on detail page
 - **WHEN** a user views the AS Detail page
@@ -115,6 +133,7 @@ The system SHALL provide a dedicated AS Detail page at `/asns/:asnId` accessible
 - **WHEN** a user views the AS Detail page
 - **THEN** the system SHALL display a table of current prefixes
 - **AND** each row SHALL show prefix, origin ASN, IP version, RPKI status, IRR sources, and last seen timestamp
+- **AND** the prefixes SHALL be sorted by IP version (IPv4 first), then by natural sort of the prefix in ascending order
 - **AND** the table SHALL support pagination controls (next/previous/page numbers)
 - **AND** the table SHALL fetch new pages from the server as the user navigates
 
@@ -123,6 +142,21 @@ The system SHALL provide a dedicated AS Detail page at `/asns/:asnId` accessible
 - **THEN** the system SHALL display a table of recent prefix changes
 - **AND** each row SHALL show action (added/removed), prefix, origin ASN, IP version, IRR sources, RPKI status, and timestamp
 - **AND** the table SHALL support server-side pagination
+
+### Requirement: Per-ASN Action Buttons on Detail Page
+The ASN detail page SHALL provide "Fetch Now" and "Push Now" buttons for operators to trigger per-ASN operations.
+
+#### Scenario: Per-ASN fetch button
+- **WHEN** an operator views the ASN detail page
+- **THEN** the page SHALL display a "Fetch Now" button
+- **AND** clicking the button SHALL trigger a single-ASN fetch cycle
+- **AND** the button SHALL be disabled while a per-ASN fetch is running
+
+#### Scenario: Per-ASN push button
+- **WHEN** an operator views the ASN detail page
+- **THEN** the page SHALL display a "Push Now" button
+- **AND** clicking the button SHALL trigger a single-ASN config push
+- **AND** the button SHALL be disabled while a per-ASN push is running
 
 ### Requirement: ASN Status Aggregation Endpoint
 The system SHALL expose a `GET /api/asns/{asn_id}/status` endpoint that returns aggregated RPKI status counts, IRR source counts, and the last successful fetch timestamp for a given ASN.
@@ -209,17 +243,32 @@ The system SHALL allow operators to view the dry-run config output for routers w
 - **AND** the "Copy to clipboard" operation SHALL copy the full 10,000 lines
 
 ### Requirement: Exclusion List Management
-The system SHALL allow operators to add and remove entries from the custom exclusion list via the dashboard, in addition to the auto-synced bogon list.
+The system SHALL allow operators to add and remove entries from the custom exclusion list and ASN exclusion list via the dashboard, in addition to the auto-synced bogon list.
 
 #### Scenario: View exclusion list
 - **WHEN** an operator navigates to the exclusion list management page
 - **THEN** the system SHALL display all custom exclusion entries
+- **AND** display all ASN exclusion entries
 - **AND** display the current bogon list status (last sync time, entry count)
 
 #### Scenario: Add custom exclusion
 - **WHEN** an operator adds 100.64.0.0/10 (CGNAT space) to the exclusion list
 - **THEN** the system SHALL add the prefix to the custom exclusion list
 - **AND** drop any matching prefixes in subsequent fetch cycles
+
+#### Scenario: Add ASN exclusion
+- **WHEN** an operator adds ASN 64501 to the ASN exclusion list
+- **THEN** the system SHALL add the ASN to the exclusion list
+- **AND** drop any prefixes with origin ASN 64501 in subsequent fetch cycles
+
+### Requirement: Tabbed Exclusion UI
+The Exclusions page SHALL organize exclusion entries into tabs: "Prefix Exclusions", "ASN Exclusions", and "Bogon Status".
+
+#### Scenario: Switch between exclusion tabs
+- **WHEN** an operator clicks the "ASN Exclusions" tab
+- **THEN** the page SHALL display the ASN exclusion list with add/remove controls
+- **WHEN** the operator clicks the "Prefix Exclusions" tab
+- **THEN** the page SHALL display the prefix exclusion list with add/remove controls
 
 ### Requirement: React Single-Page Application Frontend
 The system SHALL provide a React single-page application (SPA) as the web dashboard UI, served as static files by the FastAPI backend, communicating with the backend exclusively via the REST API.
@@ -408,12 +457,187 @@ The system SHALL use deferred imports in the scheduler to avoid circular depende
 - **AND** the deferred import SHALL prevent circular dependency errors at module load time
 
 ### Requirement: Audit Log Viewer
-The system SHALL provide an audit log viewer in the dashboard with filtering by user, action type, and date range.
+The system SHALL provide an audit log viewer in the dashboard with filtering by user (autocomplete), action type (dropdown), and date range.
 
-#### Scenario: Filter audit logs by user
-- **WHEN** an operator filters the audit log by user "jane"
+#### Scenario: Filter audit logs by username autocomplete
+- **WHEN** an operator types "ja" in the username filter field
+- **THEN** the system SHALL display autocomplete suggestions matching "ja" (e.g., "jane", "jack")
+- **WHEN** the operator selects "jane" from the suggestions
 - **THEN** the system SHALL display only audit entries created by "jane"
 
-#### Scenario: Filter audit logs by action type
-- **WHEN** an admin filters the audit log by action type "vault_update"
+#### Scenario: Filter audit logs by action dropdown
+- **WHEN** an operator opens the action filter dropdown
+- **THEN** the dropdown SHALL list all available action types (e.g., "login", "add_asn", "vault_update")
+- **WHEN** the operator selects "vault_update"
 - **THEN** the system SHALL display only vault-related audit entries
+
+#### Scenario: Filter audit logs by date range
+- **WHEN** an operator selects a start date of 2025-01-01 and an end date of 2025-01-31
+- **THEN** the system SHALL display only audit entries created between those dates
+- **AND** the date range SHALL be sent as `date_from` and `date_to` query params
+
+#### Scenario: Combined filters
+- **WHEN** an operator filters by username "jane", action "add_asn", and a date range
+- **THEN** all three filters SHALL be applied together as AND conditions
+- **AND** only matching audit entries SHALL be displayed
+
+### Requirement: Audit Log Username Autocomplete API
+The system SHALL provide an API endpoint for username autocomplete suggestions in the audit log filter.
+
+#### Scenario: Request username suggestions
+- **WHEN** an operator types in the username filter field
+- **THEN** the frontend SHALL send a debounced request to an endpoint returning matching usernames
+- **AND** the response SHALL be limited to 10 suggestions
+
+### Requirement: User Profile with Full Name and Email
+Users SHALL have optional `full_name` and `email` fields stored in the database.
+
+#### Scenario: Create user with full name and email
+- **WHEN** an admin creates a new user with full name "Jane Doe" and email "jane@example.com"
+- **THEN** the system SHALL store the full name and email in the user record
+- **AND** return them in the API response
+
+#### Scenario: Update user profile
+- **WHEN** a user updates their full name via the profile page
+- **THEN** the system SHALL update the user record
+- **AND** return the updated full name in subsequent API calls
+
+#### Scenario: User fields in management table
+- **WHEN** an admin views the user management page
+- **THEN** the table SHALL display Username, Full Name, Email, Role, and Created At columns
+
+### Requirement: Device Groups Management Page
+The system SHALL provide a Device Groups management page in the dashboard for creating, editing, and deleting device groups, and managing router memberships.
+
+#### Scenario: View device groups list
+- **WHEN** an admin navigates to the Device Groups page
+- **THEN** the system SHALL display all device groups with name and description
+- **AND** provide actions to edit or delete each group
+
+#### Scenario: Create a device group
+- **WHEN** an admin clicks "Add Group" and enters a name and description
+- **THEN** the system SHALL create the group
+- **AND** display it in the list
+
+#### Scenario: Edit group router memberships
+- **WHEN** an admin edits a device group
+- **THEN** the system SHALL display a multi-select or dual-list of routers
+- **AND** allow the admin to add or remove routers from the group
+
+### Requirement: Router Detail Page
+The system SHALL provide a Router Detail page at `/routers/:id` showing router metadata, group membership, prefix list counts, and operational actions.
+
+#### Scenario: View router detail
+- **WHEN** a user clicks a router on the Router Management page
+- **THEN** the system SHALL navigate to `/routers/{id}`
+- **AND** display the router's name, hostname, platform, port, dry-run status, last push result, and group memberships
+
+#### Scenario: Edit router from detail page
+- **WHEN** an operator edits the router's name or hostname
+- **THEN** the system SHALL call `PUT /api/routers/{id}`
+- **AND** update the displayed metadata
+
+#### Scenario: View prefix list counts
+- **WHEN** the router detail page loads
+- **THEN** the system SHALL display the managed prefix list count
+- **AND** the stale prefix list count from the last scan
+- **AND** the last scan timestamp
+
+#### Scenario: Trigger scan from detail page
+- **WHEN** an operator clicks "Scan Device"
+- **THEN** the system SHALL create a background task
+- **AND** display progress via SSE
+- **AND** refresh the counts when the task completes
+
+#### Scenario: Preview stale removal from detail page
+- **WHEN** an operator clicks "Remove Stale"
+- **AND** there are stale prefix lists
+- **THEN** the system SHALL display a preview dialog with the exact removal commands
+- **AND** require confirmation
+
+#### Scenario: Force push from detail page
+- **WHEN** an operator clicks "Force Push"
+- **AND** the router is not in dry-run mode
+- **THEN** the system SHALL create a background task to push the full config with stale removal
+
+### Requirement: ASN Deploy Target Selection
+The system SHALL allow operators to configure deploy targets for an ASN during creation or editing, using a toggle for "all routers" and a dual-list picker for specific routers and groups.
+
+#### Scenario: Create ASN with default targeting
+- **WHEN** an operator creates an ASN and leaves "Deploy to all routers" enabled
+- **THEN** the system SHALL create no deploy targets
+- **AND** the ASN SHALL deploy to all routers
+
+#### Scenario: Edit ASN with specific targets
+- **WHEN** an operator disables "Deploy to all routers"
+- **AND** selects router "pe01" and group "Edge-PEs" in the dual-list picker
+- **THEN** the system SHALL store deploy targets for the ASN
+- **AND** the ASN SHALL only deploy to "pe01" and routers in "Edge-PEs"
+
+#### Scenario: View deploy targets on ASN list
+- **WHEN** an operator views the ASN Management page
+- **THEN** the system SHALL indicate whether an ASN has custom deploy targets
+- **AND** optionally show a summary of targeted routers/groups
+
+### Requirement: System Settings Page in Navigation
+The dashboard SHALL provide a System Settings page accessible from the navigation sidebar for admin users.
+
+#### Scenario: Settings nav item visible to admins
+- **WHEN** a user with admin role views the sidebar navigation
+- **THEN** the system SHALL display a "Settings" link with a gear icon
+- **WHEN** a user with operator or viewer role views the sidebar navigation
+- **THEN** the system SHALL NOT display the "Settings" link
+
+#### Scenario: Navigate to settings page
+- **WHEN** an admin clicks the "Settings" nav item
+- **THEN** the system SHALL navigate to `/settings`
+- **AND** render the System Settings page
+
+### Requirement: Admin-Only Settings Access
+The system SHALL enforce that only admin users can access the System Settings page and API.
+
+#### Scenario: Operator redirected from settings
+- **WHEN** an operator types `/settings` in the browser address bar
+- **THEN** the system SHALL redirect them to the dashboard home page
+- **AND** not render the settings page content
+
+### Requirement: Server-Side Pagination for ASN List
+The system SHALL support server-side pagination on the `GET /api/asns` endpoint using `limit`, `offset`, and `search` query parameters.
+
+#### Scenario: Request ASN list with search
+- **WHEN** an operator searches for "645" on the ASN Management page
+- **THEN** the frontend SHALL send `GET /api/asns?limit=25&offset=0&search=645`
+- **AND** the backend SHALL return ASNs matching the search term
+- **AND** the response SHALL use the standard `{items, total, limit, offset}` envelope
+
+#### Scenario: Clear search resets pagination
+- **WHEN** an operator clears the search field
+- **THEN** the frontend SHALL reset to page 1
+- **AND** fetch the full ASN list without the search filter
+
+### Requirement: Server-Side Pagination for Router List
+The system SHALL support server-side pagination on the `GET /api/routers` endpoint using `limit` and `offset` query parameters.
+
+#### Scenario: Request paginated router list
+- **WHEN** an operator views the Router Management page
+- **THEN** the frontend SHALL send `GET /api/routers?limit=25&offset=0`
+- **AND** the backend SHALL return paginated router records
+- **AND** the response SHALL use the standard `{items, total, limit, offset}` envelope
+
+### Requirement: Server-Side Pagination for Vault List
+The system SHALL support server-side pagination on the `GET /api/vault` endpoint using `limit` and `offset` query parameters.
+
+#### Scenario: Request paginated vault list
+- **WHEN** an admin views the Vault Credentials page
+- **THEN** the frontend SHALL send `GET /api/vault?limit=25&offset=0`
+- **AND** the backend SHALL return paginated vault entries
+- **AND** the response SHALL use the standard `{items, total, limit, offset}` envelope
+
+### Requirement: Server-Side Pagination for Audit Log List
+The system SHALL support server-side pagination on the `GET /api/audit-logs` endpoint using `limit` and `offset` query parameters, composing with existing filter params (username, action, date range).
+
+#### Scenario: Request paginated audit log with filters
+- **WHEN** an admin filters audit logs by username "jane" and requests page 2
+- **THEN** the frontend SHALL send `GET /api/audit-logs?username=jane&limit=25&offset=25`
+- **AND** the backend SHALL return paginated, filtered audit log entries
+- **AND** `total` SHALL reflect the count of entries matching the filters
