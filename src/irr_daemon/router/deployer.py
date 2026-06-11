@@ -207,7 +207,11 @@ class RouterDeployer:
                     driver.channel.send_return()
                     await asyncio.sleep(0.05)
                 if removal_block:
-                    _ = await driver.channel._read_until_prompt()
+                    rem_output = await driver.channel._read_until_prompt()
+                    rem_text = rem_output.decode()
+                    if "error:" in rem_text:
+                        log.error("JunOS removal errors for router %d: %s", router_id, rem_text[:500])
+                        raise RuntimeError(f"JunOS config removal failed: {rem_text[:200]}")
 
                 if config_text:
                     driver.channel.write(channel_input="load merge terminal")
@@ -218,12 +222,20 @@ class RouterDeployer:
                         await asyncio.sleep(0.05)
                     driver.channel.write(channel_input="\x04")
                     driver.channel.send_return()
-                    _ = await driver.channel._read_until_prompt()
+                    load_output = await driver.channel._read_until_prompt()
+                    load_text = load_output.decode()
+                    if "error:" in load_text:
+                        log.error("JunOS load errors for router %d: %s", router_id, load_text[:500])
+                        raise RuntimeError(f"JunOS config load failed: {load_text[:200]}")
 
                 driver.channel.write(channel_input="commit and-quit")
                 driver.channel.send_return()
-                await asyncio.sleep(3)
-                diff = (await driver.channel.read()).decode()
+                commit_output = await driver.channel._read_until_prompt()
+                commit_text = commit_output.decode()
+                if "error:" in commit_text:
+                    log.error("JunOS commit errors for router %d: %s", router_id, commit_text[:500])
+                    raise RuntimeError(f"JunOS commit failed: {commit_text[:200]}")
+                diff = commit_text
             elif platform == "eos":
                 result = await driver.send_configs(combined_config.splitlines(), eager=True)
                 if result.failed:
@@ -278,20 +290,28 @@ class RouterDeployer:
                     diff = commit_result.result
                 elif platform == "junos":
                     await driver.send_command("configure")
-                    driver.channel.write(channel_input="load merge terminal")
-                    driver.channel.send_return()
-                    for line in config_text.splitlines():
-                        driver.channel.write(channel_input=line)
+                    if config_text:
+                        driver.channel.write(channel_input="load merge terminal")
                         driver.channel.send_return()
-                        await asyncio.sleep(0.05)
-                    driver.channel.write(channel_input="\x04")
-                    driver.channel.send_return()
-                    # Wait for router to return to config mode prompt
-                    _ = await driver.channel._read_until_prompt()
+                        for line in config_text.splitlines():
+                            driver.channel.write(channel_input=line)
+                            driver.channel.send_return()
+                            await asyncio.sleep(0.05)
+                        driver.channel.write(channel_input="\x04")
+                        driver.channel.send_return()
+                        load_output = await driver.channel._read_until_prompt()
+                        load_text = load_output.decode()
+                        if "error:" in load_text:
+                            log.error("JunOS load errors for router %d: %s", router_id, load_text[:500])
+                            raise RuntimeError(f"JunOS config load failed: {load_text[:200]}")
                     driver.channel.write(channel_input="commit and-quit")
                     driver.channel.send_return()
-                    await asyncio.sleep(3)
-                    diff = (await driver.channel.read()).decode()
+                    commit_output = await driver.channel._read_until_prompt()
+                    commit_text = commit_output.decode()
+                    if "error:" in commit_text:
+                        log.error("JunOS commit errors for router %d: %s", router_id, commit_text[:500])
+                        raise RuntimeError(f"JunOS commit failed: {commit_text[:200]}")
+                    diff = commit_text
                 elif platform == "eos":
                     result = await driver.send_configs(config_text.splitlines(), eager=True)
                     if result.failed:
