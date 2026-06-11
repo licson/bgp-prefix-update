@@ -345,9 +345,10 @@ class SyncRunner:
         return results
 
     async def push_single_router(self, router_id: int, force: bool = False, progress_cb=None) -> dict:
+        total_steps = 5
         log.info("Pushing to single router %d (force=%s)", router_id, force)
         if progress_cb:
-            await progress_cb(0, 1, "Connecting to router...")
+            await progress_cb(0, total_steps, "Connecting to router...")
         async with self.pool.acquire() as conn:
             router = await conn.fetchrow("SELECT * FROM routers WHERE id = $1", router_id)
             asns = await get_asns_for_router(conn, router_id)
@@ -391,11 +392,14 @@ class SyncRunner:
             platform, asn_configs, prefixes_by_asn,
         )
 
+        if progress_cb:
+            await progress_cb(1, total_steps, "Config generated", step="generating")
+
         is_dry_run = not force and router["dry_run"]
 
         if is_dry_run:
             if progress_cb:
-                await progress_cb(1, 1, "Dry-run mode — config preview generated")
+                await progress_cb(total_steps, total_steps, "Dry-run mode — config preview generated")
             return {
                 "router_id": router_id,
                 "success": True,
@@ -432,6 +436,9 @@ class SyncRunner:
         if not conn_info:
             return {"error": "No vault credentials for router"}
 
+        if progress_cb:
+            await progress_cb(2, total_steps, "Pushing config to router...", step="pushing")
+
         result = await self.deployer.push_config_with_cleanup(
             router_id=router["id"],
             config_text=config_text,
@@ -441,6 +448,9 @@ class SyncRunner:
             dry_run=False,
         )
 
+        if progress_cb:
+            await progress_cb(3, total_steps, "Updating records...", step="updating")
+
         async with self.pool.acquire() as conn:
             await conn.execute(
                 "UPDATE routers SET last_push_at = $1, last_push_result = $2, last_push_error = $3 WHERE id = $4",
@@ -449,6 +459,9 @@ class SyncRunner:
                 result.error,
                 router["id"],
             )
+
+        if progress_cb:
+            await progress_cb(4, total_steps, "Push complete", step="done")
 
         return {
             "router_id": router_id,
