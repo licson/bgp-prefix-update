@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me-in-production"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 480
+    timezone: str = "UTC"
 
     @property
     def effective_vault_key(self) -> str:

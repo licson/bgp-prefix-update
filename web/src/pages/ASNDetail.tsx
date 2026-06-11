@@ -7,6 +7,7 @@ import {
   Box, TablePagination, Grid, TextField, Switch, LinearProgress,
   IconButton,
 } from '@mui/material'
+import { formatDate } from '../lib/formatDate'
 import { ArrowBack, Edit, Cancel, Save } from '@mui/icons-material'
 import api from '../api/client'
 import { useAuthStore } from '../store/auth'
@@ -320,7 +321,7 @@ export default function ASNDetail() {
         )}
 
         <Typography variant="body2" color="text.secondary" gutterBottom>
-          Last Updated: {status?.last_updated ? new Date(status.last_updated).toLocaleString() : 'Never'}
+          Last Updated: {formatDate(status?.last_updated, 'Never')}
         </Typography>
         <Typography variant="body2" color="text.secondary" gutterBottom>
           Total Prefixes: {status?.total_prefixes || 0}
@@ -377,7 +378,7 @@ export default function ASNDetail() {
                       <Chip key={s} label={s} size="small" sx={{ mr: 0.5 }} />
                     )) : '—'}
                   </TableCell>
-                  <TableCell>{p.last_seen ? new Date(p.last_seen).toLocaleString() : '—'}</TableCell>
+                  <TableCell>{formatDate(p.last_seen, '—')}</TableCell>
                 </TableRow>
               ))}
               {prefixes.length === 0 && (
@@ -446,7 +447,7 @@ export default function ASNDetail() {
                       '—'
                     )}
                   </TableCell>
-                  <TableCell>{h.changed_at ? new Date(h.changed_at).toLocaleString() : '—'}</TableCell>
+                  <TableCell>{formatDate(h.changed_at, '—')}</TableCell>
                 </TableRow>
               ))}
               {history.length === 0 && (

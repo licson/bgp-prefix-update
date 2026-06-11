@@ -7,6 +7,7 @@ import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, IconButton,
 } from '@mui/material'
 import { Edit as EditIcon, ArrowBack, PlayArrow, Refresh, Delete } from '@mui/icons-material'
+import { formatDate } from '../lib/formatDate'
 import api from '../api/client'
 import { useTaskStore } from '../store/tasks'
 import { useNotificationStore } from '../store/notifications'
@@ -120,7 +121,7 @@ export default function RouterDetail() {
           <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Platform</Typography><Chip label={router.platform} size="small" /></Grid>
           <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Port</Typography><Typography>{router.port}</Typography></Grid>
           <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Dry Run</Typography><Chip label={router.dry_run ? 'Enabled' : 'Disabled'} color={router.dry_run ? 'warning' : 'default'} /></Grid>
-          <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Last Push</Typography><Typography>{router.last_push_at ? new Date(router.last_push_at).toLocaleString() : 'Never'}</Typography></Grid>
+          <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Last Push</Typography><Typography>{formatDate(router.last_push_at, 'Never')}</Typography></Grid>
           <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Last Result</Typography>
             {router.last_push_result ? <Chip label={router.last_push_result} color={router.last_push_result === 'success' ? 'success' : 'error'} size="small" /> : '-'}
           </Grid>
@@ -145,7 +146,7 @@ export default function RouterDetail() {
         <Card sx={{ flex: 1 }}>
           <CardContent>
             <Typography variant="body2" color="text.secondary">Last scanned</Typography>
-            <Typography variant="body2">{scan?.scanned_at ? new Date(scan.scanned_at).toLocaleString() : 'Never'}</Typography>
+            <Typography variant="body2">{formatDate(scan?.scanned_at, 'Never')}</Typography>
             {scan?.error_message && <Alert severity="error" sx={{ mt: 1 }}>{scan.error_message}</Alert>}
           </CardContent>
         </Card>

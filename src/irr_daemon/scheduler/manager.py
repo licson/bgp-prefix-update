@@ -1,6 +1,7 @@
 import logging
 from typing import Optional
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -17,8 +18,9 @@ log = logging.getLogger(__name__)
 
 
 class SchedulerManager:
-    def __init__(self, pool=None):
-        self.scheduler = AsyncIOScheduler()
+    def __init__(self, pool=None, timezone: str = "UTC"):
+        self._tz = ZoneInfo(timezone)
+        self.scheduler = AsyncIOScheduler(timezone=self._tz)
         self.pool = pool
         self._jobs = {}
 
@@ -100,7 +102,7 @@ class SchedulerManager:
         await _run_audit_log_cleanup_bg(self.pool, task_id, "scheduler")
 
     def add_cron_job(self, job_id: str, func, cron_expression: str):
-        trigger = CronTrigger.from_crontab(cron_expression)
+        trigger = CronTrigger.from_crontab(cron_expression, timezone=self._tz)
         self.scheduler.add_job(func, trigger, id=job_id, replace_existing=True)
         self._jobs[job_id] = cron_expression
         log.info("Scheduled job '%s' with cron: %s", job_id, cron_expression)

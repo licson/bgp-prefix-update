@@ -7,6 +7,7 @@ import {
   Select, MenuItem, FormControl, InputLabel
 } from '@mui/material'
 import { Delete, Add, Key } from '@mui/icons-material'
+import { formatDate } from '../lib/formatDate'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
 
@@ -122,7 +123,7 @@ export default function Users() {
                 <TableCell>{u.full_name || '-'}</TableCell>
                 <TableCell>{u.email || '-'}</TableCell>
                 <TableCell>{u.role}</TableCell>
-                <TableCell>{u.created_at ? new Date(u.created_at).toLocaleString() : '-'}</TableCell>
+                <TableCell>{formatDate(u.created_at)}</TableCell>
                 <TableCell>
                   <IconButton
                     color="primary"

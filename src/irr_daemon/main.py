@@ -94,7 +94,10 @@ async def lifespan(app: FastAPI):
 
     # Start scheduler
     if pool:
-        scheduler_manager = SchedulerManager(pool)
+        async with pool.acquire() as conn:
+            tz_row = await conn.fetchrow("SELECT value FROM system_settings WHERE key = 'timezone'")
+        tz = tz_row["value"] if tz_row and tz_row["value"] else settings.timezone
+        scheduler_manager = SchedulerManager(pool, timezone=tz)
         await scheduler_manager.load_from_db()
         scheduler_manager.start()
 

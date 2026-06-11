@@ -6,6 +6,7 @@ import {
   Alert, CircularProgress
 } from '@mui/material'
 import { PlayArrow } from '@mui/icons-material'
+import { formatDate } from '../lib/formatDate'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
 import { useTaskStore } from '../store/tasks'
@@ -130,7 +131,7 @@ export default function Schedule() {
                 <TableCell>{s.job_type}</TableCell>
                 <TableCell><Chip label={s.cron_expression} /></TableCell>
                 <TableCell>{s.enabled ? 'Yes' : 'No'}</TableCell>
-                <TableCell>{s.last_run_at ? new Date(s.last_run_at).toLocaleString() : 'Never'}</TableCell>
+                <TableCell>{formatDate(s.last_run_at, 'Never')}</TableCell>
                 <TableCell>
                   {s.last_run_status && (
                     <Chip
@@ -203,7 +204,7 @@ export default function Schedule() {
                     </TableCell>
                     <TableCell>{t.progress}%</TableCell>
                     <TableCell>{t.triggered_by}</TableCell>
-                    <TableCell>{t.completed_at ? new Date(t.completed_at).toLocaleString() : '-'}</TableCell>
+                    <TableCell>{formatDate(t.completed_at)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

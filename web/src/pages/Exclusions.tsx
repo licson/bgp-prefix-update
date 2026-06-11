@@ -6,6 +6,7 @@ import {
   Alert, LinearProgress, Tabs, Tab
 } from '@mui/material'
 import { Sync } from '@mui/icons-material'
+import { formatDate } from '../lib/formatDate'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
 import { useTaskStore } from '../store/tasks'
@@ -165,7 +166,7 @@ export default function Exclusions() {
                   <TableCell>{e.prefix}</TableCell>
                   <TableCell>{e.ip_version}</TableCell>
                   <TableCell>{e.added_by}</TableCell>
-                  <TableCell>{e.added_at ? new Date(e.added_at).toLocaleString() : '-'}</TableCell>
+                  <TableCell>{formatDate(e.added_at)}</TableCell>
                   <TableCell>
                     <Button size="small" color="error" onClick={() => deleteExclusion.mutate(e.id)} disabled={deleteExclusion.isPending}>
                       Remove
@@ -216,7 +217,7 @@ export default function Exclusions() {
                 <TableRow key={e.id}>
                   <TableCell>AS{e.asn}</TableCell>
                   <TableCell>{e.added_by}</TableCell>
-                  <TableCell>{e.added_at ? new Date(e.added_at).toLocaleString() : '-'}</TableCell>
+                  <TableCell>{formatDate(e.added_at)}</TableCell>
                   <TableCell>
                     <Button size="small" color="error" onClick={() => deleteAsnExclusion.mutate(e.asn)} disabled={deleteAsnExclusion.isPending}>
                       Remove
@@ -245,7 +246,7 @@ export default function Exclusions() {
             </Box>
           )}
           <Typography variant="body2">
-            Count: {bogonStatus?.count ?? '-'} | Last Sync: {bogonStatus?.last_sync ? new Date(bogonStatus.last_sync).toLocaleString() : 'Never'}
+            Count: {bogonStatus?.count ?? '-'} | Last Sync: {formatDate(bogonStatus?.last_sync, 'Never')}
           </Typography>
           <Button
             variant="outlined"

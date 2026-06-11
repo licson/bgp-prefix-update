@@ -5,6 +5,7 @@ import {
   TableHead, TableRow, TextField, CircularProgress, Alert, TablePagination,
   Autocomplete, Select, MenuItem, FormControl, InputLabel,
 } from '@mui/material'
+import { formatDate } from '../lib/formatDate'
 import api from '../api/client'
 
 export default function AuditLog() {
@@ -132,7 +133,7 @@ export default function AuditLog() {
           <TableBody>
             {logs.map((log: any) => (
               <TableRow key={log.id}>
-                <TableCell>{log.created_at ? new Date(log.created_at).toLocaleString() : '-'}</TableCell>
+                <TableCell>{formatDate(log.created_at)}</TableCell>
                 <TableCell>{log.username}</TableCell>
                 <TableCell>{log.role}</TableCell>
                 <TableCell>{log.action}</TableCell>

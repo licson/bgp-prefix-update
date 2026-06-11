@@ -15,6 +15,7 @@ def register_auth_routes(app, pool, audit_logger):
         needsSetup: bool
         display_name: str
         ui_theme: str = "auto"
+        timezone: str = "UTC"
 
     @router.get("/bootstrap")
     async def bootstrap():
@@ -24,7 +25,9 @@ def register_auth_routes(app, pool, audit_logger):
             display_name = row["value"] if row and row["value"] else "IRR/RPKI Router Sync"
             theme_row = await conn.fetchrow("SELECT value FROM system_settings WHERE key = 'ui_theme'")
             ui_theme = theme_row["value"] if theme_row and theme_row["value"] else "auto"
-            return BootstrapResponse(needsSetup=count == 0, display_name=display_name, ui_theme=ui_theme)
+            tz_row = await conn.fetchrow("SELECT value FROM system_settings WHERE key = 'timezone'")
+            timezone = tz_row["value"] if tz_row and tz_row["value"] else "UTC"
+            return BootstrapResponse(needsSetup=count == 0, display_name=display_name, ui_theme=ui_theme, timezone=timezone)
 
     class SetupRequest(BaseModel):
         username: str = Field(min_length=1)

@@ -8,6 +8,7 @@ import {
   Select, MenuItem, FormControl, InputLabel
 } from '@mui/material'
 import { Delete, Add, PlayArrow, ToggleOn, ToggleOff, Visibility } from '@mui/icons-material'
+import { formatDate } from '../lib/formatDate'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
 import { useTaskStore } from '../store/tasks'
@@ -162,7 +163,7 @@ export default function RouterManagement() {
                   </IconButton>
                 </TableCell>
                 <TableCell>
-                  {r.last_push_at ? new Date(r.last_push_at).toLocaleString() : 'Never'}
+                  {formatDate(r.last_push_at, 'Never')}
                   {r.last_push_result && (
                     <Chip label={r.last_push_result} size="small" sx={{ ml: 1 }}
                       color={r.last_push_result === 'success' ? 'success' : 'error'} />

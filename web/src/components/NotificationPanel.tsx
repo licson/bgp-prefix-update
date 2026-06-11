@@ -4,6 +4,7 @@ import {
   Button, Typography, Box, LinearProgress
 } from '@mui/material'
 import { Info, Warning, Error as ErrorIcon } from '@mui/icons-material'
+import { formatDate } from '../lib/formatDate'
 import api from '../api/client'
 import { useTaskStore } from '../store/tasks'
 
@@ -57,7 +58,7 @@ export default function NotificationPanel({ anchorEl, open, onClose }: any) {
               <Button size="small" onClick={() => dismissMutation.mutate(n.id)}>Dismiss</Button>
             }>
               <ListItemIcon>{iconMap[n.notif_type]}</ListItemIcon>
-              <ListItemText primary={n.message} secondary={n.created_at} />
+              <ListItemText primary={n.message} secondary={formatDate(n.created_at)} />
             </ListItem>
           ))}
           {notifications.filter((n: any) => !n.dismissed).length === 0 && (

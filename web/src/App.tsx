@@ -26,6 +26,7 @@ import ErrorBoundary from './components/ErrorBoundary'
 function App() {
   const token = useAuthStore((s) => s.token)
   const setDisplayName = useConfigStore((s) => s.setDisplayName)
+  const setTimezone = useConfigStore((s) => s.setTimezone)
 
   const { data: bootstrap, isLoading } = useQuery({
     queryKey: ['bootstrap'],
@@ -41,7 +42,10 @@ function App() {
     if (bootstrap?.ui_theme) {
       useThemeStore.getState().setMode(bootstrap.ui_theme)
     }
-  }, [bootstrap, setDisplayName])
+    if (bootstrap?.timezone) {
+      setTimezone(bootstrap.timezone)
+    }
+  }, [bootstrap, setDisplayName, setTimezone])
 
   if (isLoading) {
     return (
