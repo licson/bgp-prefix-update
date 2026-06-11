@@ -98,7 +98,7 @@ class RouterDeployer:
                 transport="asyncssh",
                 auth_strict_key=False,
                 timeout_socket=10,
-                timeout_transport=10,
+                timeout_transport=120 if platform == "junos" else 10,
                 timeout_ops=120 if platform == "junos" else 30,
                 **extra,
             )
