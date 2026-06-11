@@ -83,7 +83,7 @@ export default function VirtualizedCodeBlock({
           borderTop: 0,
           borderBottomLeftRadius: 4,
           borderBottomRightRadius: 4,
-          bgcolor: '#fafafa',
+          bgcolor: 'grey.100',
           fontFamily: '"Roboto Mono", "Consolas", "Liberation Mono", monospace',
           fontSize: '13px',
           lineHeight: '20px',
