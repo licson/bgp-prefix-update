@@ -72,7 +72,7 @@ The system SHALL aggregate prefixes in two phases: (1) remove overlapping prefix
 - **AND** the main asyncio event loop SHALL remain responsive to web dashboard requests
 
 ### Requirement: Configurable Exclusion List
-The system SHALL support a user-managed exclusion list (in addition to bogons) for prefixes that must not be registered.
+The system SHALL support a user-managed exclusion list (in addition to bogons) for prefixes and ASNs that must not be registered.
 
 #### Scenario: Add prefix to exclusion list via dashboard
 - **WHEN** an operator adds 10.0.0.0/8 to the exclusion list via the dashboard

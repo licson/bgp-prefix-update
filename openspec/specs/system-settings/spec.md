@@ -47,7 +47,10 @@ The system SHALL support the following configurable settings at minimum.
 
 #### Scenario: Configure timezone
 - **WHEN** an admin sets `timezone` to "Asia/Tokyo"
-- **THEN** the system SHALL display timestamps in the configured timezone in the dashboard
+- **THEN** the system SHALL store the timezone setting
+- **AND** expose it via the `/auth/bootstrap` endpoint
+- **AND** all timestamps displayed in the frontend SHALL be formatted in the configured timezone
+- **AND** the scheduler SHALL evaluate cron expressions in the configured timezone
 
 #### Scenario: Configure SMTP server (stored for future use)
 - **WHEN** an admin sets SMTP host, port, username, and password
@@ -85,9 +88,25 @@ The system SHALL provide a System Settings page at `/settings` accessible only t
 - **AND** not display the settings page content
 
 ### Requirement: System Settings Page Grouping
-The system SHALL display settings organized into labeled Paper groups on the System Settings page.
+The system SHALL display settings organized into labeled Paper groups on the System Settings page, arranged in a multi-column wrapping layout that uses available horizontal space.
 
-#### Scenario: Settings page shows groups
-- **WHEN** an admin visits System Settings
-- **THEN** settings are visually separated into General, Appearance, Data Retention, SMTP, and Integrations sections
+#### Scenario: Settings page shows groups in multi-column layout
+- **WHEN** an admin visits System Settings on a viewport wider than 720px
+- **THEN** settings groups are arranged in a wrapping grid with multiple columns
+- **AND** each group SHALL have a fixed width (no stretching to fill the container)
+- **AND** groups SHALL wrap to new rows when horizontal space is insufficient
 - **AND** each section SHALL have a heading and be wrapped in a separate Paper element
+- **AND** the sections SHALL be: General, Appearance, Data Retention, SMTP, and Integrations
+
+#### Scenario: Settings page stacks groups on narrow viewport
+- **WHEN** an admin visits System Settings on a viewport narrower than 720px
+- **THEN** all groups SHALL stack in a single vertical column
+- **AND** each group SHALL take full width of the viewport
+
+### Requirement: Timezone in Bootstrap
+The system SHALL include the configured timezone in the `/auth/bootstrap` response so the frontend can use it for date formatting without an additional API call.
+
+#### Scenario: Bootstrap returns timezone
+- **WHEN** an authenticated admin requests `/auth/bootstrap`
+- **THEN** the response SHALL include a `timezone` field with the configured timezone value
+- **AND** the field SHALL default to `"UTC"` if no timezone has been configured
