@@ -84,12 +84,7 @@ class SchedulerManager:
             log.info("Scheduled bogon sync skipped: already running")
             return
         task_id = await task_manager.create_task("bogon_sync", triggered_by="scheduler")
-        try:
-            await _run_bogon_sync_bg(self.pool, task_id, "scheduler")
-        except Exception as e:
-            log.warning("Bogon sync failed: %s", e)
-            ns = NotificationService(self.pool)
-            await ns.create("warning", f"Bogon sync failed: {e}")
+        await _run_bogon_sync_bg(self.pool, task_id, "scheduler")
 
     async def _audit_log_cleanup_job(self):
         log.info("Scheduled audit log cleanup triggered")
@@ -102,10 +97,7 @@ class SchedulerManager:
             log.info("Scheduled audit log cleanup skipped: already running")
             return
         task_id = await task_manager.create_task("audit_log_cleanup", triggered_by="scheduler")
-        try:
-            await _run_audit_log_cleanup_bg(self.pool, task_id, "scheduler")
-        except Exception as e:
-            log.warning("Audit log cleanup failed: %s", e)
+        await _run_audit_log_cleanup_bg(self.pool, task_id, "scheduler")
 
     def add_cron_job(self, job_id: str, func, cron_expression: str):
         trigger = CronTrigger.from_crontab(cron_expression)

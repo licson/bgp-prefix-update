@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 
 from irr_daemon.web.auth import require_role
+from irr_daemon.web.notifications import NotificationService
 from irr_daemon.config import settings
 
 _ENV_OVERRIDES = {
@@ -51,7 +52,10 @@ async def _run_audit_log_cleanup_bg(pool, task_id: int, triggered_by: str):
         deleted = int(result.split()[-1]) if result.split() else 0
         await task_manager.complete_task(task_id, {"deleted": deleted, "retention_days": retention_days})
     except Exception as e:
-        await task_manager.fail_task(task_id, str(e))
+        error_msg = str(e) or f"{e.__class__.__name__}"
+        await task_manager.fail_task(task_id, error_msg)
+        ns = NotificationService(pool)
+        await ns.create("error", f"Audit log cleanup failed: {error_msg}")
 
 
 def register_settings_routes(app, pool, audit_logger):

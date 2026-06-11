@@ -7,6 +7,7 @@ from typing import Optional, List, Set
 
 from irr_daemon.web.auth import get_current_user, require_role
 from irr_daemon.web.tasks import get_task_manager
+from irr_daemon.web.notifications import NotificationService
 from irr_daemon.web.pagination import paginated_response
 from irr_daemon.web.routes_settings import resolve_setting
 from irr_daemon.router.targets import get_asns_for_router
@@ -53,6 +54,8 @@ async def _run_force_update_bg(pool, task_id: int, router_id: int, triggered_by:
         log.error("Force update task %d failed: %s", task_id, e, exc_info=True)
         error_msg = str(e) or f"{e.__class__.__name__}"
         await task_manager.fail_task(task_id, error_msg)
+        ns = NotificationService(pool)
+        await ns.create("error", f"Force update failed for router {router_id}: {error_msg}")
 
 
 async def _run_router_scan_bg(pool, task_id: int, router_id: int, triggered_by: str):
@@ -124,7 +127,10 @@ async def _run_router_scan_bg(pool, task_id: int, router_id: int, triggered_by: 
                 )
         except Exception:
             pass
-        await task_manager.fail_task(task_id, str(e))
+        error_msg = str(e) or f"{e.__class__.__name__}"
+        await task_manager.fail_task(task_id, error_msg)
+        ns = NotificationService(pool)
+        await ns.create("error", f"Router scan failed for router {router_id}: {error_msg}")
 
 
 async def _run_remove_stale_bg(pool, task_id: int, router_id: int, triggered_by: str):
@@ -190,7 +196,10 @@ async def _run_remove_stale_bg(pool, task_id: int, router_id: int, triggered_by:
             await task_manager.fail_task(task_id, result.error or "Stale removal failed")
     except Exception as e:
         log.error("Remove stale task %d failed: %s", task_id, e, exc_info=True)
-        await task_manager.fail_task(task_id, str(e))
+        error_msg = str(e) or f"{e.__class__.__name__}"
+        await task_manager.fail_task(task_id, error_msg)
+        ns = NotificationService(pool)
+        await ns.create("error", f"Stale prefix removal failed for router {router_id}: {error_msg}")
 
 
 async def _build_router_config(pool, router_id: int) -> str:

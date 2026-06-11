@@ -9,6 +9,7 @@ from irr_daemon.web.auth import get_current_user, require_role
 from irr_daemon.sync.history import record_prefix_changes
 from irr_daemon.web.pagination import paginated_response
 from irr_daemon.web.tasks import get_task_manager
+from irr_daemon.web.notifications import NotificationService
 from irr_daemon.web.routes_settings import resolve_setting
 from irr_daemon.router.targets import get_router_ids_for_asn
 from irr_daemon.config import settings
@@ -141,6 +142,8 @@ async def _run_single_asn_fetch_bg(pool, task_id: int, asn_id: int, triggered_by
         log.error("Single ASN fetch task %d failed: %s", task_id, e, exc_info=True)
         error_msg = str(e) or f"{e.__class__.__name__}"
         await task_manager.fail_task(task_id, error_msg)
+        ns = NotificationService(pool)
+        await ns.create("error", f"ASN fetch failed: {error_msg}")
 
 
 async def _run_single_asn_push_bg(pool, task_id: int, asn_id: int, triggered_by: str):
@@ -292,6 +295,8 @@ async def _run_single_asn_push_bg(pool, task_id: int, asn_id: int, triggered_by:
         log.error("Single ASN push task %d failed: %s", task_id, e, exc_info=True)
         error_msg = str(e) or f"{e.__class__.__name__}"
         await task_manager.fail_task(task_id, error_msg)
+        ns = NotificationService(pool)
+        await ns.create("error", f"ASN push failed: {error_msg}")
 
 
 def register_asn_routes(app, pool, audit_logger):

@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from irr_daemon.web.auth import get_current_user, require_role
 from irr_daemon.web.tasks import get_task_manager
+from irr_daemon.web.notifications import NotificationService
 from irr_daemon.web.routes_settings import resolve_setting
 from irr_daemon.sync_runner import SyncRunner
 from irr_daemon.config import settings
@@ -44,6 +45,8 @@ async def _run_fetch_cycle_bg(pool, task_id: int, triggered_by: str):
         log.error("Fetch cycle task %d failed: %s", task_id, e, exc_info=True)
         error_msg = str(e) or f"{e.__class__.__name__}"
         await task_manager.fail_task(task_id, error_msg)
+        ns = NotificationService(pool)
+        await ns.create("error", f"Fetch cycle failed: {error_msg}")
 
 
 async def _run_push_cycle_bg(pool, task_id: int, triggered_by: str):
@@ -60,6 +63,8 @@ async def _run_push_cycle_bg(pool, task_id: int, triggered_by: str):
         log.error("Push cycle task %d failed: %s", task_id, e, exc_info=True)
         error_msg = str(e) or f"{e.__class__.__name__}"
         await task_manager.fail_task(task_id, error_msg)
+        ns = NotificationService(pool)
+        await ns.create("error", f"Push cycle failed: {error_msg}")
 
 
 async def _run_bogon_sync_bg(pool, task_id: int, triggered_by: str):
@@ -101,6 +106,8 @@ async def _run_bogon_sync_bg(pool, task_id: int, triggered_by: str):
         log.error("Bogon sync task %d failed: %s", task_id, e, exc_info=True)
         error_msg = str(e) or f"{e.__class__.__name__}"
         await task_manager.fail_task(task_id, error_msg)
+        ns = NotificationService(pool)
+        await ns.create("error", f"Bogon sync failed: {error_msg}")
 
 
 def register_exclusion_routes(app, pool, audit_logger):
