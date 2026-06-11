@@ -47,7 +47,7 @@ export default function VirtualizedCodeBlock({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          bgcolor: 'grey.100',
+          bgcolor: (t) => t.palette.mode === 'dark' ? 'rgb(46,46,46)' : 'grey.100',
           px: 2,
           py: 0.5,
           border: 1,
