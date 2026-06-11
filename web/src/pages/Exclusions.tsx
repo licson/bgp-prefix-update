@@ -126,7 +126,6 @@ export default function Exclusions() {
   return (
     <Box>
       <Typography variant="h5" gutterBottom>Exclusions & Bogons</Typography>
-
       <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Tabs value={tab} onChange={(_, v) => setTab(v)}>
           <Tab label="Prefix Exclusions" />
@@ -134,7 +133,6 @@ export default function Exclusions() {
           <Tab label="Bogon Status" />
         </Tabs>
       </Box>
-
       <TabPanel value={tab} index={0}>
         <Paper sx={{ p: 2, mb: 2 }}>
           <Typography variant="subtitle1" gutterBottom>Add Exclusion</Typography>
@@ -184,7 +182,6 @@ export default function Exclusions() {
           </Table>
         </TableContainer>
       </TabPanel>
-
       <TabPanel value={tab} index={1}>
         <Paper sx={{ p: 2, mb: 2 }}>
           <Typography variant="subtitle1" gutterBottom>Add ASN Exclusion</Typography>
@@ -236,7 +233,6 @@ export default function Exclusions() {
           </Table>
         </TableContainer>
       </TabPanel>
-
       <TabPanel value={tab} index={2}>
         <Paper sx={{ p: 2 }}>
           <Typography variant="subtitle1" gutterBottom>Bogon Prefix Status</Typography>
@@ -263,5 +259,5 @@ export default function Exclusions() {
         </Paper>
       </TabPanel>
     </Box>
-  )
+  );
 }

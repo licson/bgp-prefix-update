@@ -143,7 +143,7 @@ export default function VaultManagement() {
               labelId="router-select-label"
               value={form.router_id || ''}
               label="Router"
-              onChange={(e) => setForm({ ...form, router_id: parseInt(e.target.value as string) || 0 })}
+              onChange={(e) => setForm({ ...form, router_id: Number(e.target.value) || 0 })}
             >
               {availableRouters.map((r: any) => (
                 <MenuItem key={r.id} value={r.id}>

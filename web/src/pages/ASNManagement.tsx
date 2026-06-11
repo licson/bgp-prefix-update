@@ -197,7 +197,6 @@ export default function ASNManagement() {
           rowsPerPageOptions={[10, 25, 50, 100]}
         />
       </TableContainer>
-
       <Dialog open={open} onClose={() => { setOpen(false); resetForm() }} maxWidth="sm" fullWidth>
         <DialogTitle>Add ASN</DialogTitle>
         <DialogContent>
@@ -210,9 +209,9 @@ export default function ASNManagement() {
             options={KNOWN_IRR_DBS}
             value={irrSources}
             onChange={(_e, newValue) => setIrrSources(newValue)}
-            renderTags={(value, getTagProps) =>
+            renderValue={(value, getItemProps) =>
               value.map((option, index) => (
-                <Chip variant="outlined" label={option} {...getTagProps({ index })} key={option} />
+                <Chip variant="outlined" label={option} {...getItemProps({ index })} key={option} />
               ))
             }
             renderInput={(params) => (
@@ -244,9 +243,9 @@ export default function ASNManagement() {
                 getOptionLabel={(opt: any) => `${opt.name} (${opt.hostname})`}
                 value={(routersList || []).filter((r: any) => targetRouters.includes(r.id))}
                 onChange={(_e, newVal) => setTargetRouters((newVal || []).map((r: any) => r.id))}
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
-                    <Chip variant="outlined" label={option.name} {...getTagProps({ index })} key={option.id} />
+                    <Chip variant="outlined" label={option.name} {...getItemProps({ index })} key={option.id} />
                   ))
                 }
                 renderInput={(params) => <TextField {...params} label="Select routers" margin="dense" />}
@@ -258,9 +257,9 @@ export default function ASNManagement() {
                 getOptionLabel={(opt: any) => opt.name}
                 value={(groupsList || []).filter((g: any) => targetGroups.includes(g.id))}
                 onChange={(_e, newVal) => setTargetGroups((newVal || []).map((g: any) => g.id))}
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
-                    <Chip variant="outlined" label={option.name} {...getTagProps({ index })} key={option.id} />
+                    <Chip variant="outlined" label={option.name} {...getItemProps({ index })} key={option.id} />
                   ))
                 }
                 renderInput={(params) => <TextField {...params} label="Select groups" margin="dense" />}
@@ -276,5 +275,5 @@ export default function ASNManagement() {
         </DialogActions>
       </Dialog>
     </>
-  )
+  );
 }

@@ -116,12 +116,12 @@ export default function RouterDetail() {
 
       <Paper sx={{ p: 3, mb: 2 }}>
         <Grid container spacing={2}>
-          <Grid item xs={6}><Typography variant="body2" color="text.secondary">Hostname</Typography><Typography>{router.hostname}</Typography></Grid>
-          <Grid item xs={6}><Typography variant="body2" color="text.secondary">Platform</Typography><Chip label={router.platform} size="small" /></Grid>
-          <Grid item xs={6}><Typography variant="body2" color="text.secondary">Port</Typography><Typography>{router.port}</Typography></Grid>
-          <Grid item xs={6}><Typography variant="body2" color="text.secondary">Dry Run</Typography><Chip label={router.dry_run ? 'Enabled' : 'Disabled'} color={router.dry_run ? 'warning' : 'default'} /></Grid>
-          <Grid item xs={6}><Typography variant="body2" color="text.secondary">Last Push</Typography><Typography>{router.last_push_at ? new Date(router.last_push_at).toLocaleString() : 'Never'}</Typography></Grid>
-          <Grid item xs={6}><Typography variant="body2" color="text.secondary">Last Result</Typography>
+          <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Hostname</Typography><Typography>{router.hostname}</Typography></Grid>
+          <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Platform</Typography><Chip label={router.platform} size="small" /></Grid>
+          <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Port</Typography><Typography>{router.port}</Typography></Grid>
+          <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Dry Run</Typography><Chip label={router.dry_run ? 'Enabled' : 'Disabled'} color={router.dry_run ? 'warning' : 'default'} /></Grid>
+          <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Last Push</Typography><Typography>{router.last_push_at ? new Date(router.last_push_at).toLocaleString() : 'Never'}</Typography></Grid>
+          <Grid size={{ xs: 6 }}><Typography variant="body2" color="text.secondary">Last Result</Typography>
             {router.last_push_result ? <Chip label={router.last_push_result} color={router.last_push_result === 'success' ? 'success' : 'error'} size="small" /> : '-'}
           </Grid>
         </Grid>

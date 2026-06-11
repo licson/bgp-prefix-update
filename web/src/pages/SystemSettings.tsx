@@ -91,7 +91,7 @@ export default function SystemSettings() {
       <Paper sx={{ p: 3, maxWidth: 600 }}>
         <Grid container spacing={2}>
           {KNOWN_SETTINGS.map((s) => (
-            <Grid item xs={12} key={s.key}>
+            <Grid size={{ xs: 12 }} key={s.key}>
               <TextField
                 fullWidth
                 label={s.label}

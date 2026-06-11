@@ -218,7 +218,7 @@ export default function ASNDetail() {
           )}
         </Box>
         <Grid container>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid size={{ xs: 12, md: 6 }} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>AS-SET</Typography>
             {editing ? (
               <TextField size="small" fullWidth value={editForm.as_set}
@@ -227,7 +227,7 @@ export default function ASNDetail() {
               <Typography variant="body1">{asn?.as_set || '—'}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid size={{ xs: 12, md: 6 }} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>IRR Sources</Typography>
             {editing ? (
               <TextField size="small" fullWidth value={editForm.irr_sources}
@@ -237,27 +237,27 @@ export default function ASNDetail() {
               <Typography variant="body1">{asn?.irr_sources || 'all'}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid size={{ xs: 12, md: 6 }} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Max Prefix Length V4</Typography>
             {editing ? (
               <TextField size="small" type="number" value={editForm.max_prefix_length_v4}
-                inputProps={{ min: 1, max: 32 }}
+                slotProps={{ htmlInput: { min: 1, max: 32 } }}
                 onChange={(e) => setEditForm({ ...editForm, max_prefix_length_v4: parseInt(e.target.value) || 24 })} />
             ) : (
               <Typography variant="body1">/{asn?.max_prefix_length_v4}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid size={{ xs: 12, md: 6 }} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Max Prefix Length V6</Typography>
             {editing ? (
               <TextField size="small" type="number" value={editForm.max_prefix_length_v6}
-                inputProps={{ min: 1, max: 128 }}
+                slotProps={{ htmlInput: { min: 1, max: 128 } }}
                 onChange={(e) => setEditForm({ ...editForm, max_prefix_length_v6: parseInt(e.target.value) || 48 })} />
             ) : (
               <Typography variant="body1">/{asn?.max_prefix_length_v6}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid size={{ xs: 12, md: 6 }} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Naming Format V4</Typography>
             {editing ? (
               <TextField size="small" fullWidth value={editForm.naming_format_v4}
@@ -266,7 +266,7 @@ export default function ASNDetail() {
               <Typography variant="body1">{asn?.naming_format_v4}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid size={{ xs: 12, md: 6 }} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Naming Format V6</Typography>
             {editing ? (
               <TextField size="small" fullWidth value={editForm.naming_format_v6}
@@ -275,7 +275,7 @@ export default function ASNDetail() {
               <Typography variant="body1">{asn?.naming_format_v6}</Typography>
             )}
           </Grid>
-          <Grid xs={12} md={6} sx={{ py: 1 }}>
+          <Grid size={{ xs: 12, md: 6 }} sx={{ py: 1 }}>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>Enabled</Typography>
             {editing ? (
               <Switch checked={editForm.enabled}
