@@ -41,7 +41,7 @@ DISCOVERY_COMMANDS = {
 
 DISCOVERY_PATTERNS = {
     "iosxr": re.compile(r"prefix-set\s+(AS\d+-PO(?:-v6)?)"),
-    "junos": re.compile(r"policy-statement\s+(AS\d+-PO(?:-v6)?);"),
+    "junos": re.compile(r"policy-statement\s+(AS\d+-PO(?:-v6)?)\s\{"),
     "eos": re.compile(r"(?:ip|ipv6)\s+prefix-list\s+(AS\d+-PO(?:-v6)?)"),
 }
 
