@@ -288,6 +288,15 @@ The system SHALL provide a React single-page application (SPA) as the web dashbo
 - **THEN** it SHALL make HTTP requests to `/api/*` endpoints with the JWT token in the `Authorization` header
 - **AND** the React app SHALL NOT rely on server-rendered HTML for any dashboard content
 
+#### Scenario: ThemeProvider wraps the application
+- **WHEN** the application mounts
+- **THEN** all MUI components SHALL render inside a ThemeProvider with a resolved theme
+
+#### Scenario: Theme mode switches on bootstrap response
+- **WHEN** the frontend receives the bootstrap response with `ui_theme`
+- **THEN** the ThemeProvider SHALL apply the corresponding palette mode (light/dark)
+- **AND** when `ui_theme` is "auto", the frontend SHALL follow the browser's `prefers-color-scheme` preference
+
 ### Requirement: In-App Notifications
 The system SHALL display in-app notifications in the dashboard for prefix changes detected, router push results (success/failure), and system alerts (bogon sync failure, Routinator outage).
 
@@ -506,22 +515,22 @@ Users SHALL have optional `full_name` and `email` fields stored in the database.
 - **WHEN** an admin views the user management page
 - **THEN** the table SHALL display Username, Full Name, Email, Role, and Created At columns
 
-### Requirement: Device Groups Management Page
-The system SHALL provide a Device Groups management page in the dashboard for creating, editing, and deleting device groups, and managing router memberships.
+### Requirement: Router Management with Device Groups Tabs
+The system SHALL provide a Router Management page in the dashboard that combines router management and device group management into a single tabbed page.
 
-#### Scenario: View device groups list
-- **WHEN** an admin navigates to the Device Groups page
-- **THEN** the system SHALL display all device groups with name and description
-- **AND** provide actions to edit or delete each group
+#### Scenario: View routers tab
+- **WHEN** a user navigates to Router Management
+- **THEN** the system SHALL display the router table with name, hostname, platform, groups, dry-run status, last push, and actions
+- **AND** provide pagination controls and an "Add Router" button
 
-#### Scenario: Create a device group
-- **WHEN** an admin clicks "Add Group" and enters a name and description
-- **THEN** the system SHALL create the group
-- **AND** display it in the list
+#### Scenario: View device groups tab
+- **WHEN** a user clicks the "Device Groups" tab on the Router Management page
+- **THEN** the system SHALL display all device groups with name, description, and router count
+- **AND** provide actions to create, edit, or delete each group
 
 #### Scenario: Edit group router memberships
 - **WHEN** an admin edits a device group
-- **THEN** the system SHALL display a multi-select or dual-list of routers
+- **THEN** the system SHALL display a dialog with current and available routers
 - **AND** allow the admin to add or remove routers from the group
 
 ### Requirement: Router Detail Page

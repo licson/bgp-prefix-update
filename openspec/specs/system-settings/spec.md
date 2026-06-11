@@ -58,13 +58,20 @@ The system SHALL support the following configurable settings at minimum.
 - **WHEN** an admin sets `routinator_url` to "https://rpki.example.com"
 - **THEN** the system SHALL use this URL for RPKI validation queries instead of the default
 
+#### Scenario: Configure UI theme
+- **WHEN** an admin sets `ui_theme` to "dark"
+- **THEN** the system SHALL persist the setting
+- **AND** the frontend SHALL apply the dark theme on next page load
+- **WHEN** `ui_theme` is set to "auto"
+- **THEN** the frontend SHALL follow the browser's `prefers-color-scheme` preference
+
 ### Requirement: System Settings Page
 The system SHALL provide a System Settings page at `/settings` accessible only to admin users.
 
 #### Scenario: View settings page
 - **WHEN** an admin navigates to `/settings`
 - **THEN** the system SHALL display a form with all configurable settings
-- **AND** each setting SHALL have an appropriate input type (text, number, password)
+- **AND** each setting SHALL have an appropriate input type (text, number, password, select)
 - **AND** current values SHALL be pre-filled
 
 #### Scenario: Save settings from page
@@ -75,4 +82,12 @@ The system SHALL provide a System Settings page at `/settings` accessible only t
 #### Scenario: Non-admin cannot access settings page
 - **WHEN** an operator navigates to `/settings`
 - **THEN** the system SHALL redirect to the dashboard
-- **AND** not display the settings page
+- **AND** not display the settings page content
+
+### Requirement: System Settings Page Grouping
+The system SHALL display settings organized into labeled Paper groups on the System Settings page.
+
+#### Scenario: Settings page shows groups
+- **WHEN** an admin visits System Settings
+- **THEN** settings are visually separated into General, Appearance, Data Retention, SMTP, and Integrations sections
+- **AND** each section SHALL have a heading and be wrapped in a separate Paper element
