@@ -147,23 +147,24 @@ export default function Schedule() {
         </Table>
       </TableContainer>
 
-      <Paper sx={{ p: 2, mb: 2 }}>
-        <Typography variant="subtitle1">Update Fetch Schedule</Typography>
-        <TextField size="small" value={cronFetch} onChange={(e) => setCronFetch(e.target.value)}
-          sx={{ mr: 1, minWidth: 200 }} helperText="Cron expression (e.g. 0 */6 * * *)" />
-        <Button variant="outlined" onClick={() => updateMutation.mutate({ job_type: 'fetch', cron_expression: cronFetch })}>
-          Update
-        </Button>
-      </Paper>
-
-      <Paper sx={{ p: 2, mb: 2 }}>
-        <Typography variant="subtitle1">Update Push Schedule</Typography>
-        <TextField size="small" value={cronPush} onChange={(e) => setCronPush(e.target.value)}
-          sx={{ mr: 1, minWidth: 200 }} helperText="Cron expression (e.g. 0 */12 * * *)" />
-        <Button variant="outlined" onClick={() => updateMutation.mutate({ job_type: 'push', cron_expression: cronPush })}>
-          Update
-        </Button>
-      </Paper>
+      <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
+        <Paper sx={{ p: 2, flex: 1 }}>
+          <Typography variant="subtitle1">Update Fetch Schedule</Typography>
+          <TextField size="small" value={cronFetch} onChange={(e) => setCronFetch(e.target.value)}
+            sx={{ mr: 1, minWidth: 200 }} helperText="Cron expression (e.g. 0 */6 * * *)" />
+          <Button variant="outlined" onClick={() => updateMutation.mutate({ job_type: 'fetch', cron_expression: cronFetch })}>
+            Update
+          </Button>
+        </Paper>
+        <Paper sx={{ p: 2, flex: 1 }}>
+          <Typography variant="subtitle1">Update Push Schedule</Typography>
+          <TextField size="small" value={cronPush} onChange={(e) => setCronPush(e.target.value)}
+            sx={{ mr: 1, minWidth: 200 }} helperText="Cron expression (e.g. 0 */12 * * *)" />
+          <Button variant="outlined" onClick={() => updateMutation.mutate({ job_type: 'push', cron_expression: cronPush })}>
+            Update
+          </Button>
+        </Paper>
+      </Box>
 
       <Box sx={{ display: 'flex', gap: 2 }}>
         <Button variant="contained" startIcon={<PlayArrow />}
