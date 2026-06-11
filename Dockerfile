@@ -11,7 +11,7 @@ FROM python:3.12-slim AS python-build
 WORKDIR /app
 COPY pyproject.toml .
 COPY src/ ./src/
-RUN pip install --no-cache-dir -e .
+RUN pip install --no-cache-dir --default-timeout=120 -e .
 
 # Stage 3: Runtime
 FROM python:3.12-slim AS runtime
