@@ -91,7 +91,7 @@ export default function VaultManagement() {
 
   return (
     <>
-      <Typography variant="h5" gutterBottom>Vault Credentials</Typography>
+      <Typography variant="pageTitle" gutterBottom>Vault Credentials</Typography>
       <Button variant="contained" startIcon={<Add />} sx={{ mb: 2 }} onClick={() => setOpen(true)}>
         Add Credentials
       </Button>

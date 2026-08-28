@@ -19,7 +19,7 @@ export default function RouterManagement() {
 
   return (
     <Box>
-      <Typography variant="h5" gutterBottom>Router Management</Typography>
+      <Typography variant="pageTitle" gutterBottom>Router Management</Typography>
       <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Tabs value={tab} onChange={(_, v) => setTab(v)}>
           <Tab label="Routers" />

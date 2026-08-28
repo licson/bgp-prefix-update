@@ -4,6 +4,7 @@ import {
   Box, IconButton, Typography, Tooltip, Chip, Paper, Snackbar
 } from '@mui/material'
 import { ContentCopy } from '@mui/icons-material'
+import { MONO_FAMILY } from '../theme'
 
 interface VirtualizedCodeBlockProps {
   code: string
@@ -47,7 +48,7 @@ export default function VirtualizedCodeBlock({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          bgcolor: (t) => t.palette.mode === 'dark' ? 'rgb(46,46,46)' : 'grey.100',
+          bgcolor: 'background.default',
           px: 2,
           py: 0.5,
           border: 1,
@@ -83,8 +84,8 @@ export default function VirtualizedCodeBlock({
           borderTop: 0,
           borderBottomLeftRadius: 4,
           borderBottomRightRadius: 4,
-          bgcolor: (t) => t.palette.mode === 'dark' ? 'rgb(46,46,46)' : 'grey.100',
-          fontFamily: '"Roboto Mono", "Consolas", "Liberation Mono", monospace',
+          bgcolor: 'background.default',
+          fontFamily: MONO_FAMILY,
           fontSize: '13px',
           lineHeight: '20px',
         }}

@@ -131,10 +131,10 @@ export default function SystemSettings() {
 
   return (
     <>
-      <Typography variant="h5" gutterBottom>System Settings</Typography>
+      <Typography variant="pageTitle" gutterBottom>System Settings</Typography>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2 }}>
         {SETTINGS_GROUPS.map((group) => (
-          <Paper key={group.title} sx={{ p: 3, width: { xs: '100%', sm: 360 } }}>
+          <Paper key={group.title} sx={{ p: 2, width: { xs: '100%', sm: 360 } }}>
             <Typography variant="h6" gutterBottom>{group.title}</Typography>
             <Grid container spacing={2}>
               {group.keys.map((key) => {

@@ -35,7 +35,7 @@ git commit -m "feat: add async background task pattern with SSE progress streami
 ## Project Structure
 
 - **Backend**: Python 3.12 + FastAPI + asyncpg + APScheduler
-- **Frontend**: React 18 + TypeScript + Vite + MUI 6 + TanStack Query 5 + Zustand
+- **Frontend**: React 18 + TypeScript + Vite + MUI 9 + TanStack Query 5 + Zustand
 - **Database**: PostgreSQL 16 with alembic migrations
 - **RPKI Validator**: Routinator (nlnetlabs/routinator)
 - **Deployment**: Docker Compose with multi-stage Dockerfile

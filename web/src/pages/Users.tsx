@@ -100,7 +100,7 @@ export default function Users() {
 
   return (
     <>
-      <Typography variant="h5" gutterBottom>User Management</Typography>
+      <Typography variant="pageTitle" gutterBottom>User Management</Typography>
       <Button variant="contained" startIcon={<Add />} sx={{ mb: 2 }} onClick={() => setOpen(true)}>
         Add User
       </Button>

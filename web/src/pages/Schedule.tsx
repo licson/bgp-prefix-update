@@ -92,7 +92,7 @@ export default function Schedule() {
 
   return (
     <Box>
-      <Typography variant="h5" gutterBottom>Schedule Configuration</Typography>
+      <Typography variant="pageTitle" gutterBottom>Schedule Configuration</Typography>
 
       {fetchTask && (
         <Paper sx={{ p: 2, mb: 2 }}>

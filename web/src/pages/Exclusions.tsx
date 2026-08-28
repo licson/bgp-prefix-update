@@ -126,7 +126,7 @@ export default function Exclusions() {
 
   return (
     <Box>
-      <Typography variant="h5" gutterBottom>Exclusions & Bogons</Typography>
+      <Typography variant="pageTitle" gutterBottom>Exclusions & Bogons</Typography>
       <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Tabs value={tab} onChange={(_, v) => setTab(v)}>
           <Tab label="Prefix Exclusions" />

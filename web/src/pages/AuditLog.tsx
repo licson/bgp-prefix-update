@@ -81,7 +81,7 @@ export default function AuditLog() {
 
   return (
     <div>
-      <Typography variant="h5" gutterBottom>Audit Log</Typography>
+      <Typography variant="pageTitle" gutterBottom>Audit Log</Typography>
       <Paper sx={{ p: 2, mb: 2, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
         <Autocomplete
           freeSolo

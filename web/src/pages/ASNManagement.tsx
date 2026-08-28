@@ -132,7 +132,7 @@ export default function ASNManagement() {
 
   return (
     <>
-      <Typography variant="h5" gutterBottom>ASN Management</Typography>
+      <Typography variant="pageTitle" gutterBottom>ASN Management</Typography>
       <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '1rem' }}>
         <Button variant="contained" startIcon={<Add />} onClick={() => { resetForm(); setOpen(true) }}>
           Add ASN

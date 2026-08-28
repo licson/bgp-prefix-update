@@ -36,7 +36,7 @@ export default function DiffViewer() {
 
   return (
     <div>
-      <Typography variant="h5" gutterBottom>Prefix Diff for ASN {asnId}</Typography>
+      <Typography variant="pageTitle" gutterBottom>Prefix Diff for ASN {asnId}</Typography>
 
       <Typography variant="h6" gutterBottom>Added ({added.length})</Typography>
       <TableContainer component={Paper} sx={{ mb: 2 }}>

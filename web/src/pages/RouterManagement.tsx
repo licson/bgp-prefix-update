@@ -118,7 +118,7 @@ export default function RouterManagement() {
 
   return (
     <>
-      <Typography variant="h5" gutterBottom>Router Management</Typography>
+      <Typography variant="pageTitle" gutterBottom>Router Management</Typography>
       <Button variant="contained" startIcon={<Add />} sx={{ mb: 2 }} onClick={() => setOpen(true)}>
         Add Router
       </Button>
