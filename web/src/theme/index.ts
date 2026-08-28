@@ -57,6 +57,16 @@ export function buildTheme(resolvedMode: ResolvedMode): Theme {
       action: p.action,
     },
     shape: { borderRadius: 6 },
+    // The v9 Toolbar base style reads `theme.mixins.toolbar` for the
+    // regular variant — setting it here is the canonical way to get a
+    // 48px bar (and the matching <Toolbar /> spacer in Layout).
+    mixins: {
+      toolbar: {
+        minHeight: APP_BAR_HEIGHT,
+        height: APP_BAR_HEIGHT,
+        '@media (min-width:0px)': { minHeight: APP_BAR_HEIGHT, height: APP_BAR_HEIGHT },
+      },
+    },
     typography: {
       fontFamily: FONT_FAMILY,
       fontSize: 13,
