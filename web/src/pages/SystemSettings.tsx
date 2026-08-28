@@ -6,7 +6,6 @@ import {
 } from '@mui/material'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
-import { useThemeStore } from '../store/theme'
 
 const TIMEZONES = typeof (Intl as any).supportedValuesOf === 'function'
   ? (Intl as any).supportedValuesOf('timeZone')
@@ -18,7 +17,6 @@ const TIMEZONES = typeof (Intl as any).supportedValuesOf === 'function'
 const KNOWN_SETTINGS = [
   { key: 'display_name', label: 'System Display Name', type: 'text' },
   { key: 'timezone', label: 'Timezone', type: 'select', options: TIMEZONES },
-  { key: 'ui_theme', label: 'UI Theme', type: 'select', options: ['auto', 'light', 'dark'] },
   { key: 'audit_log_retention_days', label: 'Audit Log Retention (days)', type: 'number' },
   { key: 'smtp_host', label: 'SMTP Host', type: 'text' },
   { key: 'smtp_port', label: 'SMTP Port', type: 'number' },
@@ -29,7 +27,6 @@ const KNOWN_SETTINGS = [
 
 const SETTINGS_GROUPS = [
   { title: 'General', keys: ['display_name', 'timezone'] },
-  { title: 'Appearance', keys: ['ui_theme'] },
   { title: 'Data Retention', keys: ['audit_log_retention_days'] },
   { title: 'SMTP Configuration', keys: ['smtp_host', 'smtp_port', 'smtp_user', 'smtp_password'] },
   { title: 'Integrations', keys: ['routinator_url'] },
@@ -71,9 +68,6 @@ export default function SystemSettings() {
   const handleChange = (key: string, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }))
     setDirty((prev) => ({ ...prev, [key]: true }))
-    if (key === 'ui_theme') {
-      useThemeStore.getState().setMode(value as 'light' | 'dark' | 'auto')
-    }
   }
 
   const handleSave = () => {

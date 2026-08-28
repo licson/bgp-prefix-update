@@ -15,7 +15,6 @@ _ENV_OVERRIDES = {
     "smtp_port": "SMTP_PORT",
     "smtp_user": "SMTP_USER",
     "smtp_password": "SMTP_PASSWORD",
-    "ui_theme": "",
 }
 
 

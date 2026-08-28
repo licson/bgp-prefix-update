@@ -4,7 +4,6 @@ import { useEffect } from 'react'
 import { CircularProgress, Box } from '@mui/material'
 import { useAuthStore } from './store/auth'
 import { useConfigStore } from './store/config'
-import { useThemeStore } from './store/theme'
 import api from './api/client'
 import Layout from './components/Layout'
 import Login from './pages/Login'
@@ -38,9 +37,6 @@ function App() {
     if (bootstrap?.display_name) {
       setDisplayName(bootstrap.display_name)
       document.title = bootstrap.display_name
-    }
-    if (bootstrap?.ui_theme) {
-      useThemeStore.getState().setMode(bootstrap.ui_theme)
     }
     if (bootstrap?.timezone) {
       setTimezone(bootstrap.timezone)
