@@ -49,16 +49,26 @@ class TestBootstrapEndpoint:
     def test_needs_setup_true(self, client, mock_pool):
         pool, conn = mock_pool
         conn.fetchval = AsyncMock(return_value=0)
+        conn.fetchrow = AsyncMock(return_value=None)
         resp = client.get("/api/auth/bootstrap")
         assert resp.status_code == 200
-        assert resp.json() == {"needsSetup": True}
+        assert resp.json() == {
+            "needsSetup": True,
+            "display_name": "IRR/RPKI Router Sync",
+            "timezone": "UTC",
+        }
 
     def test_needs_setup_false(self, client, mock_pool):
         pool, conn = mock_pool
         conn.fetchval = AsyncMock(return_value=1)
+        conn.fetchrow = AsyncMock(return_value=None)
         resp = client.get("/api/auth/bootstrap")
         assert resp.status_code == 200
-        assert resp.json() == {"needsSetup": False}
+        assert resp.json() == {
+            "needsSetup": False,
+            "display_name": "IRR/RPKI Router Sync",
+            "timezone": "UTC",
+        }
 
 
 class TestSetupEndpoint:
