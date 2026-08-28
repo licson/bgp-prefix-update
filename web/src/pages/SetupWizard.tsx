@@ -1,6 +1,9 @@
 import { useState } from 'react'
-import { Box, Card, CardContent, TextField, Button, Typography, Alert } from '@mui/material'
+import { Box, TextField, Button, Typography, Alert } from '@mui/material'
 import api from '../api/client'
+import { useConfigStore } from '../store/config'
+import AuthLayout from '../components/AuthLayout'
+import PageHeader from '../components/PageHeader'
 
 export default function SetupWizard() {
   const [username, setUsername] = useState('')
@@ -9,6 +12,7 @@ export default function SetupWizard() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [redirect, setRedirect] = useState(false)
+  const displayName = useConfigStore((s) => s.displayName)
 
   const validationError =
     password !== confirmPassword ? 'Passwords do not match' :
@@ -39,14 +43,15 @@ export default function SetupWizard() {
   }
 
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
-      <Card sx={{ minWidth: 360 }}>
-        <CardContent>
-          <Typography variant="h5" gutterBottom>IRR/RPKI Router Sync</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Create your first administrator account
-          </Typography>
-          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+    <AuthLayout>
+      <Box sx={{ width: '100%', maxWidth: 440 }}>
+        <PageHeader
+          variant="auth"
+          title={displayName}
+          subtitle="Create your first administrator account"
+        />
+        {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+        <Box component="form" onSubmit={(e) => { e.preventDefault(); handleSubmit() }} sx={{ mt: 3 }}>
           <TextField fullWidth label="Username" margin="normal" value={username}
             onChange={(e) => setUsername(e.target.value)} disabled={submitting} />
           <TextField fullWidth label="Password" type="password" margin="normal" value={password}
@@ -55,15 +60,13 @@ export default function SetupWizard() {
             onChange={(e) => setConfirmPassword(e.target.value)}
             error={!!validationError}
             helperText={validationError}
-            disabled={submitting}
-            onKeyDown={(e) => e.key === 'Enter' && handleSubmit()} />
-          <Button fullWidth variant="contained" sx={{ mt: 2 }}
-            onClick={handleSubmit}
+            disabled={submitting} />
+          <Button fullWidth variant="contained" type="submit" sx={{ mt: 2 }}
             disabled={submitting || !username || !password || !!validationError}>
-            Create Admin Account
+            {submitting ? 'Creating...' : 'Create Admin Account'}
           </Button>
-        </CardContent>
-      </Card>
-    </Box>
+        </Box>
+      </Box>
+    </AuthLayout>
   )
 }
