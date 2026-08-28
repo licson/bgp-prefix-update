@@ -4,19 +4,20 @@ import { useAuthStore } from '../store/auth'
 import { useConfigStore } from '../store/config'
 import {
   AppBar, Toolbar, Typography, Drawer, List, ListItem, ListItemButton,
-  ListItemIcon, ListItemText, Box, IconButton, Badge,
+  ListItemIcon, ListItemText, Box, IconButton, Badge, Tooltip, Menu, MenuItem,
   Dialog, DialogTitle, DialogContent, DialogActions, TextField, Button
 } from '@mui/material'
 import {
   TravelExplore, Router, Security, Block, Schedule,
-  History, People, Logout, Notifications, Settings
+  History, People, Logout, Notifications, Settings,
+  LightMode, DarkMode, BrightnessAuto,
 } from '@mui/icons-material'
 import NotificationPanel from './NotificationPanel'
 import { useTaskStore } from '../store/tasks'
+import { useThemeStore, type ThemePref } from '../store/theme'
+import { DRAWER_WIDTH, APP_BAR_HEIGHT } from '../theme'
 import api from '../api/client'
 import { useNotificationStore } from '../store/notifications'
-
-const drawerWidth = 240
 
 const navItems = [
   { label: 'ASNs', path: '/asns', icon: <TravelExplore />, roles: ['admin', 'operator', 'viewer'] },
@@ -36,7 +37,9 @@ export default function Layout({ children }: { children: ReactNode }) {
   const displayName = useConfigStore((s) => s.displayName)
   const enqueue = useNotificationStore((s) => s.enqueue)
   const activeTaskCount = Object.keys(useTaskStore((s) => s.activeTasks)).length
+  const { pref, resolvedMode, setPref } = useThemeStore()
   const [notifAnchor, setNotifAnchor] = useState<HTMLElement | null>(null)
+  const [themeAnchor, setThemeAnchor] = useState<HTMLElement | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
   const [profileForm, setProfileForm] = useState({ full_name: '', email: '' })
   const [profileSaving, setProfileSaving] = useState(false)
@@ -83,6 +86,44 @@ export default function Layout({ children }: { children: ReactNode }) {
           <Typography variant="h6" noWrap sx={{ flexGrow: 1 }}>
             {displayName}
           </Typography>
+          <Tooltip title="Theme">
+            <IconButton
+              color="inherit"
+              onClick={(e) => setThemeAnchor(e.currentTarget)}
+              aria-label="theme menu"
+              aria-haspopup="menu"
+            >
+              {pref === 'auto' ? (
+                <BrightnessAuto />
+              ) : resolvedMode === 'dark' ? (
+                <DarkMode />
+              ) : (
+                <LightMode />
+              )}
+            </IconButton>
+          </Tooltip>
+          <Menu
+            anchorEl={themeAnchor}
+            open={Boolean(themeAnchor)}
+            onClose={() => setThemeAnchor(null)}
+            slotProps={{ list: { 'aria-label': 'theme preference' } }}
+          >
+            {(['light', 'dark', 'auto'] as ThemePref[]).map((p) => (
+              <MenuItem
+                key={p}
+                selected={pref === p}
+                onClick={() => {
+                  setPref(p)
+                  setThemeAnchor(null)
+                }}
+              >
+                {p === 'light' && <LightMode fontSize="small" sx={{ mr: 1.5 }} />}
+                {p === 'dark' && <DarkMode fontSize="small" sx={{ mr: 1.5 }} />}
+                {p === 'auto' && <BrightnessAuto fontSize="small" sx={{ mr: 1.5 }} />}
+                {p === 'light' ? 'Light' : p === 'dark' ? 'Dark' : 'Auto'}
+              </MenuItem>
+            ))}
+          </Menu>
           <IconButton color="inherit" onClick={handleNotifOpen}>
             <Badge badgeContent={activeTaskCount} color="error">
               <Notifications />
@@ -105,12 +146,16 @@ export default function Layout({ children }: { children: ReactNode }) {
         open={Boolean(notifAnchor)}
         onClose={handleNotifClose}
       />
-      <Drawer variant="permanent" sx={{
-        width: drawerWidth,
-        '& .MuiDrawer-paper': { width: drawerWidth, boxSizing: 'border-box' },
-      }}>
+      <Drawer
+        variant="permanent"
+        sx={{
+          width: DRAWER_WIDTH,
+          flexShrink: 0,
+          '& .MuiDrawer-paper': { width: DRAWER_WIDTH, boxSizing: 'border-box' },
+        }}
+      >
         <Toolbar />
-        <List>
+        <List sx={{ px: 0, py: 1 }}>
           {navItems
             .filter((item) => item.roles.includes(role || ''))
             .map((item) => (
@@ -120,13 +165,27 @@ export default function Layout({ children }: { children: ReactNode }) {
                   onClick={() => navigate(item.path)}
                 >
                   <ListItemIcon>{item.icon}</ListItemIcon>
-                  <ListItemText primary={item.label} />
+                  <ListItemText
+                    primary={item.label}
+                    slotProps={{ primary: { sx: { fontSize: 13, fontWeight: 500 } } }}
+                  />
                 </ListItemButton>
               </ListItem>
             ))}
         </List>
       </Drawer>
-      <Box component="main" sx={{ flexGrow: 1, p: 3 }}>
+      <Box
+        component="main"
+        sx={{
+          flexGrow: 1,
+          // Prevent wide table content from propagating min-content width to
+          // the body; flex items default to min-width:auto, zero lets the
+          // content shrink and inner TableContainers scroll instead.
+          minWidth: 0,
+          width: { md: `calc(100% - ${DRAWER_WIDTH}px)` },
+          p: { xs: 1.5, sm: 2, md: 3 },
+        }}
+      >
         <Toolbar />
         {children}
       </Box>
