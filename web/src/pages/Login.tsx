@@ -3,7 +3,9 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   CircularProgress,
+  FormControlLabel,
   IconButton,
   InputAdornment,
   TextField,
@@ -17,12 +19,14 @@ import AuthLayout from '../components/AuthLayout'
 import PageHeader from '../components/PageHeader'
 
 export default function Login() {
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState(() => useAuthStore.getState().rememberedUsername ?? '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const setAuth = useAuthStore((s) => s.setAuth)
+  const rememberMe = useAuthStore((s) => s.rememberMe)
+  const setRememberMe = useAuthStore((s) => s.setRememberMe)
   const displayName = useConfigStore((s) => s.displayName)
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -84,6 +88,16 @@ export default function Login() {
                 ),
               },
             }}
+          />
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+              />
+            }
+            label="Remember me"
+            sx={{ mt: 1 }}
           />
           <Button
             type="submit"
