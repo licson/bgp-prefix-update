@@ -18,9 +18,8 @@ interface AuthLayoutProps {
  * The brand panel stacks (bottom → top): a solid brand fallback/gradient
  * background, a 50%-opacity theme-primary overlay (::before), and a single
  * glass-reflection gradient (::after) — a diagonal sheen mimicking light
- * reflecting off a glass pane. The placeholder gradient below is a single
- * slot: swap the `backgroundImage` value for `url(/banner.jpg)` when a
- * banner asset is supplied. Brand content sits on top (z-index 1) in a
+ * reflecting off a glass pane. The panel background is the banner asset
+ * (web/public/banner.jpg). Brand content sits on top (z-index 1) in a
  * high-contrast, mode-dependent colour.
  */
 export default function AuthLayout({ brand, children }: AuthLayoutProps) {
@@ -52,9 +51,12 @@ export default function AuthLayout({ brand, children }: AuthLayoutProps) {
             position: 'relative',
             // Solid fallback behind the gradient.
             bgcolor: 'primary.dark',
-            // Placeholder brand gradient — replace with a banner image
-            // (e.g. `url(/banner.jpg)`) when an asset is supplied.
-            backgroundImage: 'linear-gradient(160deg, #264D87 0%, #155FAC 100%)',
+            // Banner artwork (web/public/banner.jpg); primary.dark is the
+            // fallback while the image loads. The ::before overlay and
+            // ::after glass sheen render on top of the photo.
+            backgroundImage: 'url(/banner.jpg)',
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
             '&::before': {
               content: '""',
               position: 'absolute',
