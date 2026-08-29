@@ -78,6 +78,11 @@ async def lifespan(app: FastAPI):
         async def serve_spa(full_path: str):
             if full_path.startswith("api/"):
                 raise HTTPException(status_code=404)
+            # Serve real files from the dist root (Vite public/ assets such
+            # as banner.jpg or favicon.ico) before the SPA fallback.
+            candidate = (SPA_DIR / full_path).resolve()
+            if candidate.is_file() and SPA_DIR.resolve() in candidate.parents:
+                return FileResponse(str(candidate))
             index = SPA_DIR / "index.html"
             if not index.exists():
                 raise HTTPException(status_code=404)
